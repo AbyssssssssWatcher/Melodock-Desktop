@@ -1,0 +1,32 @@
+/**
+ * 「文件信息」三列（本地路径 / 大小·格式 / 音质）的单元格样式。
+ *
+ * `MusicList/index.scss` 里 `td` 已经做了 `nowrap + overflow: hidden + ellipsis`，
+ * 但那是给纯文本单元格用的；这三列的内容包了一层 `span`（要单独挂 `title`），
+ * 所以把省略规则再落到 `span` 上，否则长路径会把列撑开、把后面的列挤出去。
+ */
+.music-list-file-path,
+.music-list-file-info {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 1.2;
+  color: var(--textSecondary);
+}
+
+/**
+ * 路径用等宽字体，和歌名区分开：
+ * 这一列是「诊断信息」，等宽下 `D:\Music\xx.flac` 这种串更容易扫。
+ */
+.music-list-file-path {
+  font-family: ui-monospace, Consolas, Monaco, "Courier New", monospace;
+  letter-spacing: -0.01em;
+}
+
+/** 「8.2MB · FLAC」：数字等宽，竖排看过去不跳 */
+.music-list-file-info {
+  font-variant-numeric: tabular-nums;
+}

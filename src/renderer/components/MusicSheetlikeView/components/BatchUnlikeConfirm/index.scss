@@ -1,0 +1,139 @@
+/**
+ * 「批量取消喜欢」二次确认弹窗。
+ *
+ * 容器结构与「平台♥️歌曲管理」小窗一致（`Base` 模板 + `.shadow` + `.backdrop-color`），
+ * 所以圆角 / 阴影 / 底色不在这里重复；这里只补排版与三个按钮的层级。
+ */
+
+.modal--batch-unlike {
+  width: 520px;
+  max-width: calc(100vw - 64px);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 12px;
+
+  & .batch-unlike--body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    row-gap: 10px;
+    padding: 6px 16px 4px;
+    overflow-y: auto;
+  }
+
+  & .batch-unlike--desc {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.65;
+    color: var(--textSecondary);
+  }
+
+  /* 两条链路各一张小卡：左色条区分「会动平台」与「只动本地」 */
+  & .batch-unlike--option {
+    display: flex;
+    flex-direction: column;
+    row-gap: 3px;
+    padding: 8px 12px;
+    border: 1px solid var(--dividerColor);
+    border-left: 3px solid var(--dividerColor);
+    border-radius: 10px;
+
+    &[data-kind="sync"] {
+      border-left-color: var(--dangerColor, #ff4d4f);
+    }
+
+    &[data-kind="local"] {
+      border-left-color: var(--textSecondary);
+    }
+  }
+
+  & .batch-unlike--option-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--textColor);
+  }
+
+  & .batch-unlike--option-desc {
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--textSecondary);
+  }
+
+  /**
+   * 闸门提示（> 200 首）：红褐色底 + 深色字，**必须比正文显眼** ——
+   * 它承载的是「同步按钮为什么是灰的」，用户找不到就会以为功能坏了。
+   */
+  & .batch-unlike--warning {
+    margin: 2px 0 0;
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--dangerColor, #ff4d4f) 12%, transparent);
+    color: var(--dangerColor, #ff4d4f);
+    font-size: 12.5px;
+    line-height: 1.6;
+  }
+
+  & .batch-unlike--footer {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 10px;
+    padding: 12px 16px 2px;
+  }
+
+  & .batch-unlike--btn {
+    height: 34px;
+    padding: 0 18px;
+    border: none;
+    border-radius: 999px;
+    font-size: 13px;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: filter 0.15s ease, background-color 0.15s ease;
+
+    &:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    /* 焦点环：默认焦点落在「取消」上，键盘用户要能看见它在哪 */
+    &:focus-visible {
+      outline: 2px solid var(--primaryColor);
+      outline-offset: 2px;
+    }
+  }
+
+  & .batch-unlike--btn-cancel {
+    background: var(--listHoverColor);
+    color: var(--textColor);
+
+    &:hover {
+      background: var(--listActiveColor);
+    }
+  }
+
+  & .batch-unlike--btn-local {
+    background: var(--listHoverColor);
+    color: var(--textColor);
+    /* 「次级」但语义比取消重：描边让它比「取消」更有存在感 */
+    box-shadow: inset 0 0 0 1px var(--dividerColor);
+
+    &:hover {
+      background: var(--listActiveColor);
+    }
+  }
+
+  /* 危险色实底白字：这一颗会真的写平台账号 */
+  & .batch-unlike--btn-sync {
+    background: var(--dangerColor, #ff4d4f);
+    color: #fff;
+
+    &:hover:not(:disabled) {
+      filter: brightness(1.06);
+    }
+  }
+}

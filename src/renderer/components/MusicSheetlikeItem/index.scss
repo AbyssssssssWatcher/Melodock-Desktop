@@ -1,0 +1,125 @@
+/**
+ * 歌单 / 专辑卡片（搜索页、首页「猜你喜欢」「收藏歌单」共用）。
+ *
+ * 布局口径（同排卡片封面顶部必须对齐）：
+ * 1. 卡片是 **纵向 flex**，宽度铺满网格列（`1fr` 不再留 140px 死宽）；
+ * 2. 封面 `flex: none + aspect-ratio: 1`，尺寸只由列宽决定，不受下方文字行数影响；
+ * 3. 文字区标题固定**两行高度**（`-webkit-line-clamp: 2` + `min-height: 2.7em`），
+ *    一行时第二行留空 —— 这样同排卡片高度一致，封面顶边才会落在同一条水平线。
+ */
+.components--albumlike-item-container {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+
+  & .album-img-wrapper {
+    width: 100%;
+    flex: none;
+    aspect-ratio: 1;
+    -webkit-user-drag: none;
+    border-radius: 8px;
+    overflow: hidden;
+    position: relative;
+
+    & .album-play-info {
+        position: absolute;
+        box-sizing: border-box;
+        left: 0;
+        bottom: 0;
+        background-color: rgba($color: #000000, $alpha: 0.1);
+        backdrop-filter: blur(10px);
+        width: 100%;
+        height: 1.8rem;
+        font-size: 0.85rem;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        color: #eee;
+        padding-left: 4px;
+        padding-right: 4px;
+        white-space: nowrap;
+
+        & .play-count {
+            display: flex;
+            align-items: center;
+
+            & svg {
+                margin-right: 2px;
+            }
+        }
+
+    }
+
+    & img {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      -webkit-user-drag: none;
+      border-radius: 8px;
+      object-fit: cover;
+      transition: transform ease-out 400ms;
+
+      &:hover {
+        transform: scale(1.1);
+      }
+    }
+  }
+
+  & .media-info {
+    margin-top: 6px;
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+
+    & .title {
+      flex: none;
+      font-size: 1.1rem;
+      line-height: 1.35;
+      /* 固定两行高度：只有一行时第二行留空，同排卡片高度才一致 */
+      min-height: 2.7em;
+      overflow: hidden;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      /* 长英文 / 无空格串要能断行，否则会被裁在半行 */
+      overflow-wrap: anywhere;
+
+      &:hover {
+        color: var(--primaryColor);
+      }
+    }
+
+    & .author {
+      font-size: 0.9rem;
+      line-height: 1.4;
+      /* 副标题固定一行高度，拿不到歌手时也不塌 */
+      min-height: 1.4em;
+      margin-top: 4px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+
+      /**
+       * 只给文字加省略号，不加在 `span` 上。
+       *
+       * 来源平台角标已经挪到封面右上角（`PlatformCoverBadge`），行内只剩纯文字，
+       * 选择器不用再躲图标；`opacity: .8` 只压在文字上。
+       */
+      & .author-text {
+        min-width: 0;
+        flex: 0 1 auto;
+        opacity: 0.8;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+    }
+  }
+}

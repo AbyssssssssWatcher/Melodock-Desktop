@@ -1,0 +1,129 @@
+// 全局变量定义模块
+
+// ===========================
+// 1. 主题色彩变量 (Theme Colors)
+// ===========================
+$primary-color: #1ed760; // QQ音乐绿
+$background-color: #ffffff;
+$text-color: #1a1a1a;
+$link-color: #0c66fc;
+
+// ===========================
+// 2. 状态色彩变量 (Status Colors)
+// ===========================
+$success-color: #08a34c;
+$danger-color: #ff4d4f;
+$info-color: #0a95c8;
+
+// ===========================
+// 3. 交互色彩变量 (Interactive Colors)
+// ===========================
+$divider-color: rgba(0, 0, 0, 0.06);
+$list-even-color: rgba(0, 0, 0, 0.02);
+$list-hover-color: rgba(0, 0, 0, 0.04);
+$list-active-color: rgba(0, 0, 0, 0.08);
+$mask-color: rgba(0, 0, 0, 0.45);
+$shadow-color: rgba(0, 0, 0, 0.12);
+$placeholder-color: #f2f3f5;
+
+// ===========================
+// 4. 尺寸变量 (Dimensions)
+// ===========================
+$app-header-height: 56px;
+/**
+ * 播放条高度——**唯一来源**。
+ *
+ * 这个值必须装得下「34px 顶部留白 + 控件行 + 进度条行」≈ 96px，
+ * 否则进度条会被挤出窗口底边看不见。之前 72px 就是这么坏的。
+ * 曾经在 app.scss / wujie-tokens.scss 各写了一份，谁后导入谁生效，
+ * 结果 143px 被 72px 盖掉，所以现在只在这里定义。
+ *
+ * 123px：比最初的 143 矮 20px，模糊带不会占太多画面。
+ * 皮肤设置面板会通过内联 CSS 变量覆盖它（--appMusicBarHeight）。
+ */
+$app-music-bar-height: 123px;
+$scrollbar-width: 8px;
+$font-size: 13px;
+
+// ===========================
+// 5. 动效变量 (Animation)
+// ===========================
+$animate-duration: 300ms;
+
+// CSS自定义属性定义（供主题系统使用）
+:root {
+    // ===========================
+    // 1. 主题色彩 (Theme Colors)
+    // ===========================
+    --primaryColor: #{$primary-color};
+    --backgroundColor: #{$background-color};
+    --textColor: #{$text-color};
+    --linkColor: #{$link-color};
+
+    // ===========================
+    // 2. 状态色彩 (Status Colors)
+    // ===========================
+    --successColor: #{$success-color};
+    --dangerColor: #{$danger-color};
+    --infoColor: #{$info-color};
+
+    // ===========================
+    // 3. 文本色彩 (Text Colors)
+    // ===========================
+    --headerTextColor: white;
+
+    // ===========================
+    // 4. 交互色彩 (Interactive Colors)
+    // ===========================
+    --dividerColor: #{$divider-color};
+    --listEvenColor: #{$list-even-color};
+    --listHoverColor: #{$list-hover-color};
+    --listActiveColor: #{$list-active-color};
+    --maskColor: #{$mask-color};
+    --shadowColor: #{$shadow-color};
+    --placeholderColor: #{$placeholder-color};
+
+    // ===========================
+    // 4.1 MeloDock 品牌与布局色（对齐 QQ音乐）
+    // ===========================
+    /** 品牌绿：播放按钮、选中态、强调 */
+    --brandColor: #1ed760;
+    /** 品牌绿的浅底（标签、胶囊背景） */
+    --brandSoft: rgba(30, 215, 96, 0.12);
+    /** 侧边栏底色 */
+    --sidebarBg: #f7f7f7;
+    /** 内容区底色 */
+    --contentBg: #ffffff;
+    /** 次级文字 */
+    --textSecondary: #808080;
+    /** 三级文字（时间、提示） */
+    --textTertiary: #b3b3b3;
+    /** 卡片悬停/选中的浅灰底 */
+    --cardHover: #f2f3f5;
+    /** 浮层（播放队列、弹窗）底色 */
+    --surfaceBg: #ffffff;
+    /** 深色播放页的底色（封面模糊前的兜底） */
+    --playerBg: #1b1b1b;
+
+    // ===========================
+    // 5. 布局尺寸 (Layout Dimensions)
+    // ===========================
+    --appHeaderHeight: #{$app-header-height};
+    --appMusicBarHeight: #{$app-music-bar-height};
+
+    // ===========================
+    // 6. 组件尺寸 (Component Dimensions)
+    // ===========================
+    --scrollbarWidth: #{$scrollbar-width};
+    --fontSize: #{$font-size};
+
+    // ===========================
+    // 7. 动效变量 (Animation)
+    // ===========================
+    --animate-duration: #{$animate-duration} !important;
+
+    // ===========================
+    // 8. 兼容性变量 (Deprecated)
+    // ===========================
+    --scrollbar-width: var(--scrollbarWidth); // @deprecated 使用 --scrollbarWidth
+}

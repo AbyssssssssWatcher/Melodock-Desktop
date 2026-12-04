@@ -1,0 +1,89 @@
+/**
+ * 品牌加载动画（三音符依次跳动）。
+ *
+ * 几何：根节点高度 = `--brand-loading-size`（组件传进来的 `size`），三个音符
+ * 各自 `height: 100%` + `aspect-ratio: 1`，所以宽度由高度推出来 —— 改 `size`
+ * 一个值就能整体缩放，不会出现「音符被压成细条」。
+ *
+ * 节奏：一个音符的「跳一下」占周期的前 45%，剩下 55% 静止 —— 三个音符错开
+ * 0 / 0.15s / 0.3s，看上去是从左到右依次弹一次，然后一起停一下再循环。
+ * 周期 1.2s 与项目里原有的 `Loading` 转圈时长一致，替换后节奏不突变。
+ */
+.brand-loading {
+  --brand-loading-size: 24px;
+
+  display: inline-flex;
+  /* 音符底部对齐：三枚音符站在同一条基线上 */
+  align-items: flex-end;
+  /* 间距按尺寸缩放，保证大小两档的疏密观感一致 */
+  gap: calc(var(--brand-loading-size) * 0.16);
+  height: var(--brand-loading-size);
+  flex: 0 0 auto;
+  /* 行内使用时不会被 svg 撑出额外行高 */
+  line-height: 0;
+  color: var(--primaryColor, #f71e61);
+  /* 上跳是 translateY，不参与布局；这里只为极窄容器留一点呼吸空间 */
+  overflow: visible;
+}
+
+.brand-loading--note {
+  display: block;
+  height: 100%;
+  /* 正方形：宽度跟着高度走，音符不会被压扁 */
+  aspect-ratio: 1 / 1;
+  transform: translateY(0);
+  animation: brand-loading-jump 1.2s ease-in-out infinite;
+  will-change: transform;
+
+  & svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* 左 → 右依次：后一枚比前一枚晚 0.15s 起步 */
+  &:nth-child(2) {
+    animation-delay: 0.15s;
+  }
+
+  &:nth-child(3) {
+    animation-delay: 0.3s;
+  }
+}
+
+@keyframes brand-loading-jump {
+  /* 起跳 */
+  0% {
+    transform: translateY(0);
+  }
+
+  14% {
+    transform: translateY(-32%);
+  }
+
+  /* 落地 */
+  28% {
+    transform: translateY(0);
+  }
+
+  /* 余震：轻轻弹一下，避免「跳完就僵住」 */
+  36% {
+    transform: translateY(-12%);
+  }
+
+  45% {
+    transform: translateY(0);
+  }
+
+  /* 45% ~ 100% 静止：循环之间的停顿 */
+  100% {
+    transform: translateY(0);
+  }
+}
+
+/* 系统开了「减少动态效果」：不跳，只留静态三音符（仍有「正在加载」的语义） */
+@media (prefers-reduced-motion: reduce) {
+  .brand-loading--note {
+    animation: none;
+  }
+}

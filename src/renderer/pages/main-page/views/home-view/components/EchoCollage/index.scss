@@ -1,0 +1,47 @@
+/**
+ * 「常听前三首封面拼贴」背景层样式（回响卡 / 首页平台选择器共用）。
+ *
+ * 每层负责一小段，层与层相接处用「两侧同时透明」的宽羽化 + 大半径模糊，
+ * 让几张封面融成一整块色雾，而不是硬拼的图。
+ *
+ * `cover` + `no-repeat`：图按比例铺满整层，多出来的部分被容器裁掉，
+ * 不随卡片宽度变化而拉伸变形。
+ */
+
+.echo-collage {
+    /* 向外扩一圈：左右两端的渐隐落在卡片外，可见区域始终是实心封面 */
+    position: absolute;
+    inset: -60px;
+    display: flex;
+    pointer-events: none;
+    opacity: 0.95;
+
+    &__layer {
+        flex: 1 1 0;
+        min-width: 0;
+        background-size: cover;
+        background-repeat: no-repeat;
+        background-position: center;
+        filter: blur(15px) saturate(1.15);
+        transform: scale(1.2);
+        mask-image: linear-gradient(
+            90deg,
+            transparent 0%,
+            #000 16%,
+            #000 84%,
+            transparent 100%
+        );
+    }
+
+    /* 只压住左侧文字区：右侧尽量把封面露出来 */
+    &__scrim {
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(
+            100deg,
+            color-mix(in srgb, var(--cardTint) 88%, transparent) 0%,
+            color-mix(in srgb, var(--cardTint) 56%, transparent) 46%,
+            color-mix(in srgb, var(--cardTint) 14%, transparent) 100%
+        );
+    }
+}

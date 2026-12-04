@@ -1,0 +1,82 @@
+.bottom-loading-state {
+  width: 100%;
+  height: 4rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+}
+
+.bottom-loading-state--reach-end {
+  opacity: 0.8;
+}
+
+.bottom-loading-state--loadmore {
+  &:hover {
+    color: var(--primaryColor);
+  }
+}
+
+/**
+ * 翻页等待（`PENDING_REST_PAGE`）：品牌动画 + 文案。
+ *
+ * 高度固定成一行（`line-height` 由父级 4rem 的容器居中撑开），音符上跳靠
+ * `translateY`，不参与布局 —— 列表滚到底时不会因为动画把整页推上推下。
+ */
+.bottom-loading-state--loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+
+  /* 音符跟随这一行的文字颜色（深色底由下面的 `data-tone` 统一提亮） */
+  & .brand-loading {
+    color: inherit;
+  }
+}
+
+$loading-size: 20px;
+
+/** 旧的双圈转圈：翻页 / 评论弹层的加载圈已换成 `BrandLoading`，样式保留给未迁移的地方。 */
+.lds-dual-ring {
+  display: inline-block;
+  width: $loading-size;
+  height: $loading-size;
+  margin-right: 0.5rem;
+}
+.lds-dual-ring:after {
+  content: " ";
+  display: block;
+  width: $loading-size * 0.8;
+  height: $loading-size * 0.8;
+  margin: $loading-size * 0.1;
+  border-radius: 50%;
+  border: $loading-size * 0.1 solid var(--textColor);
+  border-color: var(--textColor) transparent var(--textColor) transparent;
+  animation: lds-dual-ring 1.2s linear infinite;
+}
+@keyframes lds-dual-ring {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+/**
+ * 深色底（刷歌页的评论弹层）。
+ *
+ * 转圈原本用 `var(--textColor)`，深色底上是接近纯黑的圈，几乎看不见；
+ * 文案同理。统一提成 `rgba(255,255,255,.72)`：是辅助信息，不能比正文亮。
+ */
+.bottom-loading-state[data-tone="dark"] {
+  color: rgba(255, 255, 255, 0.72);
+
+  & .lds-dual-ring:after {
+    border-color: rgba(255, 255, 255, 0.72) transparent rgba(255, 255, 255, 0.72) transparent;
+  }
+
+  & .bottom-loading-state--loadmore:hover {
+    color: #fff;
+  }
+}

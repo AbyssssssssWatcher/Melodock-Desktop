@@ -1,0 +1,87 @@
+/**
+ * 下划线式页签（平台页签 + 分区页签共用）。
+ *
+ * 视觉口径：通栏 1px 分隔线 + 选中项底部 2px 主题色条，**没有圆角药丸**。
+ * `data-stretch="true"` 时每项 `flex: 1`，任意数量的平台页签都恰好铺满整条内容宽度
+ * （用户要求「搜到几个平台就均分整个宽度」）。
+ */
+.artist-view--tabs {
+    display: flex;
+    align-items: stretch;
+    width: 100%;
+    margin-top: 20px;
+    border-bottom: 1px solid var(--dividerColor);
+    box-sizing: border-box;
+}
+
+.artist-view--tab {
+    position: relative;
+    height: 42px;
+    padding: 0 18px;
+    border: none;
+    background: transparent;
+    color: var(--textSecondary);
+    font-size: 14px;
+    line-height: 42px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: color 140ms ease;
+
+    /* 选中态的下划线：用伪元素而不是 border-bottom，
+       否则 1px 线与容器那条分隔线会叠成 2px 的错位粗线 */
+    &::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: -1px;
+        height: 2px;
+        background: transparent;
+        transition: background-color 140ms ease;
+    }
+
+    &:hover {
+        color: var(--textColor);
+    }
+
+    &[data-active="true"] {
+        color: var(--primaryColor);
+        font-weight: 600;
+
+        &::after {
+            background: var(--primaryColor);
+        }
+    }
+}
+
+/**
+ * 均分整宽（平台页签）。
+ *
+ * 用 `flex: 1` 而不是 `width: 100% / n`：平台数量是运行时才确定的
+ * （1~3 个），`flex` 天然按数量均分，不需要在 JS 里算百分比。
+ */
+.artist-view--tabs[data-stretch="true"] > .artist-view--tab {
+    flex: 1;
+    min-width: 0;
+    /* 均分之后每一项都居中，读起来是「三个并列的导航」而不是左对齐的列表 */
+    text-align: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/**
+ * 非均分（分区页签）：视觉上要**比平台页签轻一档** —— 它是二级导航。
+ *
+ * 两条页签条上下相邻，如果完全同高同字号，会看起来像两排并列的一级导航；
+ * 这里压低高度与字号，并把间距收紧一点，层级关系一眼能看出来。
+ */
+.artist-view--tabs[data-stretch="false"] {
+    margin-top: 14px;
+}
+
+.artist-view--tabs[data-stretch="false"] > .artist-view--tab {
+    height: 38px;
+    line-height: 38px;
+    padding: 0 16px;
+    font-size: 13px;
+}

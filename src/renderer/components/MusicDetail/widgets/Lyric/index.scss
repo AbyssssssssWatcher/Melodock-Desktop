@@ -1,0 +1,288 @@
+/* 歌词占满封面右侧的全部空间 */
+$width: 100%;
+$height: 100%;
+/* 顶部歌名区占的高度，歌词从这里开始滚 */
+$headerSpace: 92px;
+.lyric-container-outer {
+
+  /**
+   * 定位：从中轴右侧开始，一直铺到右边距。
+   *
+   * 必须是 absolute + left/right 同时给、且**不能有 width**——
+   * 绝对定位元素同时有 left/right/width 时，width 会赢，
+   * right 被忽略，元素就会从左边一路铺过去压住封面。
+   */
+  position: absolute;
+  left: calc(50% + var(--axisGap, 34px));
+  right: var(--sidePad, 4vw);
+  top: 0;
+  bottom: 0;
+  /* 注意：这里不能 overflow:hidden —— 跳转按钮伸到中轴上会被裁掉 */
+
+  /* 把 data-align 映射成变量，供 .lyric-item 的 text-align 使用。
+     之前只传了属性但没这条规则，所以左中右三个选项一直没反应。
+     注意：这三条是嵌套规则，必须排在普通声明之后，否则 Sass 会告警 */
+  &[data-align="left"] {
+    --lyricAlign: left;
+  }
+
+  &[data-align="center"] {
+    --lyricAlign: center;
+  }
+
+  &[data-align="right"] {
+    --lyricAlign: right;
+  }
+
+  /**
+   * 翻译 / 字体按钮：贴到窗口最右侧边缘。
+   *
+   * 歌词容器自己右边距是 4vw，所以这里用负 right 把它推出去，
+   * 避免歌词右对齐时和按钮重叠。
+   */
+  & .lyric-options-container {
+    position: absolute;
+    right: calc(-1 * var(--sidePad, 4vw) + 10px);
+    bottom: 4px;
+    display: flex;
+    flex-direction: column;
+    /* 按钮 18px，这里留 15px（= 6 + 半个按钮高），竖排不再挤成一坨 */
+    gap: 15px;
+    z-index: 6;
+
+    & .lyric-option-item {
+      width: 18px;
+      height: 18px;
+
+      /* 激活态跟封面主色，不再用主题蓝 */
+      &[data-active="true"] {
+        color: var(--detailPrimary, var(--primaryColor));
+      }
+
+      &:hover {
+        color: var(--detailPrimary, #fff);
+      }
+
+      & svg {
+        width: 100%;
+        height: 100%;
+      }
+    }
+  }
+}
+
+.lyric-container {
+  width: $width;
+  height: calc(100% - #{$headerSpace});
+  margin-top: $headerSpace;
+  overflow-y: auto;
+  /* 字号和字体来自「歌词外观」设置，改完立即生效 */
+  /* 用户设定值 × 窗口倍率：小窗不显小、全屏不显挤 */
+  font-size: calc(var(--lyricFontSize, 1.15rem) * var(--lyricFontScale, 1));
+  font-family: var(--lyricFontFamily, inherit);
+  cursor: default;
+  position: relative;
+  /* 任何情况都不显示滚动条（竖的横的都不要） */
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+
+  &::-webkit-scrollbar-track {
+    background-color: transparent;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background-color: transparent;
+  }
+
+  /* 原来这里 hover 会把滚动条显示出来，去掉 */
+  &:hover::-webkit-scrollbar {
+    display: none;
+  }
+
+  &[data-loading="false"] {
+    &::before,
+    &::after {
+      content: "";
+      height: calc(50% - 0.5rem);
+      display: block;
+    }
+  }
+
+  & .lyric-item {
+    vertical-align: middle;
+    text-align: var(--lyricAlign, left);
+    padding-top: 0.55em;
+    padding-bottom: 0.55em;
+    font-size: 1.05em;
+    line-height: calc(var(--lyricLineHeight, 1.55) * var(--lyricLineScale, 1));
+    color: rgba(255, 255, 255, 0.55);
+    opacity: 1;
+    /* 一行太长自动换行，不出现横向滚动 */
+    white-space: normal;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+    transition:
+        color 220ms ease,
+        opacity 220ms ease,
+        transform 220ms ease;
+
+    /**
+     * 逐字点亮行（当前行）
+     *
+     * 逐字 span 各自带 inline color，父级那条 `transition: color 220ms` 会在换行时
+     * 让整行从旧色渐变到新色、和逐字上色叠在一起显得脏，所以这里关掉过渡。
+     * 另外 `data-highlight` 仍保留（字号放大/加粗/位移都沿用），只是颜色交给逐字控制。
+     */
+    &[data-char-highlight="true"] {
+      transition: none;
+
+      & span {
+        /* 逐字 span 不吃换行时的整行过渡，避免「已唱字也在慢慢变色」 */
+        transition: none;
+      }
+    }
+
+    /* 当前行：跟封面主色，稍微放大 */
+    &[data-highlight="true"] {
+      color: var(--detailPrimary, var(--primaryColor));
+      font-size: 1.25em;
+      font-weight: 600;
+      opacity: 1;
+      transform: translateX(4px);
+    }
+  }
+
+  & .lyric-item-translation {
+    margin-top: -0.6em;
+  }
+}
+
+/**
+ * 手动滚歌词时浮出的「跳到这一句」
+ * 贴在歌词左侧中部，3 秒无操作自动淡出
+ */
+.lyric-jump-hint {
+    position: absolute;
+    /**
+     * 挂在中轴上。
+     *
+     * 用 left + translate 居中，而不是 right 定位：
+     * right 定位会把按钮宽度也算进去，按钮一宽就压到封面了。
+     * 这里把按钮的**中心**固定在「歌词左边缘往左 = 半个间隙」处。
+     */
+    /* 按钮中心正好落在窗口中轴（50%）上 */
+    left: calc(-1 * var(--axisGap, 34px));
+    top: 50%;
+    transform: translate(-50%, -50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 30px;
+    padding: 0 12px 0 9px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.52);
+    backdrop-filter: blur(12px);
+    color: #fff;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    z-index: 5;
+    animation: lyric-hint-in 180ms ease both;
+    transition:
+        background-color 140ms ease,
+        opacity 200ms ease;
+
+    & svg {
+        width: 11px;
+        height: 11px;
+    }
+
+    &:hover {
+        background: rgba(0, 0, 0, 0.72);
+    }
+}
+
+@keyframes lyric-hint-in {
+    from {
+        opacity: 0;
+        transform: translate(-50%, -50%) translateX(-6px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translate(-50%, -50%) translateX(0);
+    }
+}
+
+/**
+ * 歌词区顶部的歌名与歌手
+ *
+ * 绝对定位浮在歌词之上；歌词往上滚到这个区域时被遮住，
+ * 视觉上就是「滚到歌名的位置就消失」。
+ */
+.lyric-header {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 4;
+    padding-bottom: 12px;
+    pointer-events: none;
+    /* 不要底色块：歌词本来就会在容器顶部被 mask 淡出，
+       这里再压一层只会显得脏 */
+    background: none;
+}
+
+.lyric-header--title {
+    /* 和歌词共用同一套字号 / 字体 / 对齐设置 */
+    font-size: calc(var(--lyricFontSize, 1.15rem) * 1.5);
+    font-family: var(--lyricFontFamily, inherit);
+    text-align: var(--lyricAlign, left);
+    font-weight: 600;
+    color: #fff;
+    line-height: 1.4;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.lyric-header--artist {
+    margin-top: 6px;
+    font-size: calc(var(--lyricFontSize, 1.15rem) * 0.72);
+    font-family: var(--lyricFontFamily, inherit);
+    text-align: var(--lyricAlign, left);
+    color: rgba(255, 255, 255, 0.62);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+
+    /*
+     * 歌手名是可点击的 `ArtistLink`（一个 `<button>`），但 `.lyric-header`
+     * 整块是 `pointer-events: none` —— 它浮在歌词之上，必须让滚轮/拖选穿透到下面。
+     * 只把**按钮自己**的指针事件打开：这样点歌手名能进歌手页，
+     * 而标题文字、行间空白仍然是穿透的，不会挡住歌词滚动。
+     */
+    .components--artist-link {
+        pointer-events: auto;
+    }
+}
+
+
+/* 文字型选项按钮（词） */
+.lyric-option-text {
+    font-family: "YouYuan", "幼圆", "SimYou", "Microsoft YaHei", sans-serif;
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+}

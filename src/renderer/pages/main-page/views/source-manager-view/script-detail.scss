@@ -1,0 +1,358 @@
+/**
+ * 音源详情二级页样式（P6a）。
+ *
+ * 与 P5 一级页共用同一套主题变量：圆角卡片、`--dividerColor` 边框、
+ * `--wujie-surfaceElevated` 卡片底、`--primaryColor` 强调色、`--dangerColor` 危险色。
+ * 本页是普通 `.page-container`（页面自身滚动），因此不复制 P5 的「容器内滚动」布局。
+ */
+.script-detail-container.page-container {
+    padding-left: 32px;
+    padding-right: 32px;
+}
+
+.script-detail--back {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin: 0 0 14px;
+    padding: 4px 10px;
+    border: 1px solid var(--dividerColor);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--wujie-secondaryText, rgba(60, 60, 67, 0.6));
+    font-size: 13px;
+    cursor: pointer;
+    transition:
+        background-color 140ms ease,
+        color 140ms ease,
+        border-color 140ms ease;
+
+    &:hover {
+        background: var(--listHoverColor);
+        color: var(--textColor);
+        border-color: var(--primaryColor);
+    }
+}
+
+.script-detail--header {
+    margin-bottom: 14px;
+}
+
+.script-detail--eyebrow {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 12px;
+    letter-spacing: 0.04em;
+    color: var(--wujie-tertiaryText, rgba(60, 60, 67, 0.3));
+}
+
+.script-detail--title-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+
+    & h1 {
+        margin: 0;
+        color: var(--textColor);
+    }
+}
+
+.script-detail--version,
+.script-detail--badge {
+    flex: 0 0 auto;
+    font-size: 11px;
+    line-height: 1;
+    padding: 4px 7px;
+    border-radius: 6px;
+    background: var(--wujie-fill-1, rgba(120, 120, 128, 0.24));
+    color: var(--wujie-secondaryText, rgba(60, 60, 67, 0.6));
+}
+
+.script-detail--badge.danger {
+    background: rgba(215, 51, 55, 0.14);
+    color: var(--dangerColor, #d73337);
+}
+
+.script-detail--error {
+    padding: 12px 16px;
+    border-radius: 10px;
+    background: rgba(215, 51, 55, 0.1);
+    color: var(--dangerColor, #d73337);
+    font-size: 13px;
+    margin-bottom: 14px;
+}
+
+/* ===== 卡片 ===== */
+.script-detail--card {
+    box-sizing: border-box;
+    margin-bottom: 14px;
+    padding: 16px 18px;
+    border: 1px solid var(--dividerColor);
+    border-radius: 16px;
+    background: var(--wujie-surfaceElevated, rgba(255, 255, 255, 0.5));
+}
+
+.script-detail--section-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.script-detail--section-title {
+    margin: 0 0 10px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--textColor);
+}
+
+.script-detail--note {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--wujie-secondaryText, rgba(60, 60, 67, 0.6));
+}
+
+.script-detail--warn {
+    flex: 0 0 auto;
+    font-size: 12px;
+    color: var(--dangerColor, #d73337);
+}
+
+/* ===== 声明能力：平台 + 档位 chips ===== */
+.script-detail--declared {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 4px;
+}
+
+.script-detail--declared-chip {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    max-width: 100%;
+    padding: 5px 10px;
+    border: 1px solid var(--dividerColor);
+    border-radius: 999px;
+    background: var(--wujie-surfaceSubtle, rgba(120, 120, 128, 0.06));
+    font-size: 12px;
+    color: var(--textColor);
+
+    & b {
+        font-weight: 600;
+        flex-shrink: 0;
+    }
+}
+
+.script-detail--declared-qualities {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--wujie-secondaryText, rgba(60, 60, 67, 0.6));
+}
+
+/* ===== 每平台一行 ===== */
+.script-detail--rows {
+    margin-top: 12px;
+    display: flex;
+    flex-direction: column;
+}
+
+.script-detail--row {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 12px 2px;
+    border-top: 1px solid var(--dividerColor);
+
+    &:first-child {
+        border-top: none;
+        padding-top: 4px;
+    }
+
+    &[data-enabled="false"] {
+        opacity: 0.6;
+    }
+}
+
+.script-detail--row-platform {
+    flex: 0 0 auto;
+    width: 150px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.script-detail--row-name {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--textColor);
+}
+
+.script-detail--row-qualities {
+    font-size: 11.5px;
+    line-height: 1.4;
+    color: var(--wujie-secondaryText, rgba(60, 60, 67, 0.6));
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.script-detail--metrics {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.script-detail--metric {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.script-detail--metric-label {
+    font-size: 11px;
+    color: var(--wujie-tertiaryText, rgba(60, 60, 67, 0.3));
+}
+
+.script-detail--metric-value {
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    color: var(--textColor);
+
+    &.is-insufficient {
+        color: var(--wujie-tertiaryText, rgba(60, 60, 67, 0.3));
+        font-size: 12px;
+    }
+}
+
+/* 胶囊开关（与 P5 卡片同一视觉；本页不依赖 P5 的 scss 是否已加载） */
+.script-detail-switch {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    width: 38px;
+    height: 22px;
+    flex-shrink: 0;
+    cursor: pointer;
+
+    & input {
+        position: absolute;
+        opacity: 0;
+        width: 0;
+        height: 0;
+    }
+
+    & input:disabled + .script-detail-switch--slider {
+        opacity: 0.6;
+        cursor: default;
+    }
+}
+
+.script-detail-switch--slider {
+    position: absolute;
+    inset: 0;
+    border-radius: 999px;
+    background: var(--listActiveColor);
+    transition: background-color 160ms ease;
+
+    &::before {
+        content: "";
+        position: absolute;
+        width: 16px;
+        height: 16px;
+        left: 3px;
+        top: 3px;
+        border-radius: 50%;
+        background: #fff;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+        transition: transform 160ms ease;
+    }
+}
+
+.script-detail-switch input:checked + .script-detail-switch--slider {
+    background: var(--primaryColor);
+
+    &::before {
+        transform: translateX(16px);
+    }
+}
+
+/* ===== 底部操作 ===== */
+.script-detail--footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+}
+
+.script-detail--btn {
+    height: 34px;
+    padding: 0 16px;
+    border-radius: 10px;
+    border: 1px solid var(--dividerColor);
+    background: transparent;
+    color: var(--textColor);
+    font-size: 13px;
+    cursor: pointer;
+    transition:
+        background-color 120ms ease,
+        opacity 120ms ease,
+        color 120ms ease;
+
+    &:hover:not(:disabled) {
+        background: var(--listHoverColor);
+    }
+
+    &:disabled {
+        opacity: 0.5;
+        cursor: default;
+    }
+
+    &.danger {
+        border-color: rgba(215, 51, 55, 0.4);
+        color: var(--dangerColor, #d73337);
+
+        &:hover:not(:disabled) {
+            background: rgba(215, 51, 55, 0.1);
+        }
+    }
+}
+
+/* ===== 加载 / 不存在 ===== */
+.script-detail--empty {
+    padding: 56px 24px;
+    text-align: center;
+    border: 1px dashed var(--dividerColor);
+    border-radius: 16px;
+    color: var(--wujie-tertiaryText, rgba(60, 60, 67, 0.3));
+
+    & p {
+        margin: 0 0 10px;
+    }
+}
+
+/* 窄窗口：指标换行，平台列不再固定 150px */
+@media (max-width: 860px) {
+    .script-detail--row {
+        flex-wrap: wrap;
+        align-items: flex-start;
+    }
+
+    .script-detail--row-platform {
+        width: 100%;
+    }
+
+    .script-detail--metrics {
+        /* 与宽屏一致：请求次数 / 成功率 / 平均延迟 三项，不留空列 */
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        width: 100%;
+    }
+}

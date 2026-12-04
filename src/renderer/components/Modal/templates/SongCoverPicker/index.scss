@@ -1,0 +1,158 @@
+.song-cover-picker {
+    width: min(560px, 72vw);
+    max-height: 76vh;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 18px 20px 16px;
+    box-sizing: border-box;
+}
+
+.song-cover-picker--header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    span {
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--textColor);
+    }
+
+    button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 28px;
+        height: 28px;
+        border: none;
+        border-radius: 8px;
+        background: transparent;
+        color: var(--textSecondary);
+        cursor: pointer;
+
+        &:hover {
+            background: var(--cardHover);
+            color: var(--textColor);
+        }
+    }
+}
+
+.song-cover-picker--toolbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.song-cover-picker--local {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border: 1px solid var(--dividerColor);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--textColor);
+    font-size: 12px;
+    cursor: pointer;
+
+    &:hover {
+        background: var(--cardHover);
+    }
+}
+
+.song-cover-picker--hint {
+    font-size: 11.5px;
+    color: var(--textTertiary);
+}
+
+.song-cover-picker--empty {
+    padding: 28px 0;
+    text-align: center;
+    font-size: 12.5px;
+    color: var(--textTertiary);
+}
+
+.song-cover-picker--grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+    gap: 10px;
+    overflow-y: auto;
+    padding-right: 4px;
+}
+
+.song-cover-picker--cell {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 0;
+    border: 2px solid transparent;
+    border-radius: 12px;
+    background: transparent;
+    cursor: pointer;
+    text-align: left;
+
+    img {
+        width: 100%;
+        aspect-ratio: 1;
+        object-fit: cover;
+        border-radius: 10px;
+        display: block;
+    }
+
+    span {
+        font-size: 11px;
+        color: var(--textSecondary);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    &:hover img {
+        transform: scale(1.02);
+    }
+
+    &[data-active="true"] {
+        border-color: var(--primaryColor);
+
+        span {
+            color: var(--primaryColor);
+        }
+    }
+}
+
+.song-cover-picker--footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+
+    button {
+        padding: 7px 16px;
+        border: 1px solid var(--dividerColor);
+        border-radius: 999px;
+        background: transparent;
+        color: var(--textColor);
+        font-size: 12.5px;
+        cursor: pointer;
+
+        &:hover {
+            background: var(--cardHover);
+        }
+
+        &:disabled {
+            opacity: 0.4;
+            cursor: default;
+        }
+    }
+
+    .song-cover-picker--primary {
+        border-color: transparent;
+        background: var(--primaryColor);
+        color: #fff;
+
+        &:hover:not(:disabled) {
+            filter: brightness(1.05);
+        }
+    }
+}

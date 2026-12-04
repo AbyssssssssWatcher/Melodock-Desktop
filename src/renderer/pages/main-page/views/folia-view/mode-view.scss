@@ -1,0 +1,957 @@
+/**
+ * Folia 模式（整窗画面 + 悬浮 chrome）
+ *
+ * 设计口径：
+ * - 画面本身由 Folia 页面绘制，这里只负责**浮在上面的玻璃层**，不参与背景；
+ * - 玻璃层统一「深色半透明 + 20px 模糊」，浅色主题（daylight）时整体反转；
+ * - 所有交互元素悬停才展开 —— 静止时只留最小的可见面积（播放键 / 齿轮），
+ *   移开鼠标自动收窄，不挡歌词。
+ *
+ * 层叠顺序（从下到上）：画面 0 → 顶部条 10 → 底部控制栏 20 → 设置面板 30。
+ */
+
+/**
+ * Folia 模式整窗透明：宿主 `html / body` 的默认白底会挡住窗口背后的桌面。
+ *
+ * 只在 `.folia-mode` 挂载时生效（`:has`），退出 Folia 后自动恢复 ——
+ * 普通页面由 `.app-container` 自己画不透明底色，不受影响。
+ */
+html:has(.folia-mode),
+body:has(.folia-mode) {
+    background: transparent;
+}
+
+/**
+ * Folia「播放页透明背景」打开时，宿主自己这几层也要让开。
+ *
+ * 开关的**唯一真相**是 `<html data-folia-transparent="1">`：由 `mode-view.tsx` 在回读到
+ * Folia 的 `transparent_player_background` 为真时写入、关闭 / 退出模式时删除
+ * （见 `folia-transparent.applyFoliaTransparentAttribute`）。用根属性而不是
+ * `:has(.folia-mode[data-folia-transparent])`：`html / body / #root / .app-container`
+ * 全都不是 `.folia-mode` 的祖先分支能表达的关系，属性挂根元素一条就够。
+ *
+ * 背景为什么要宿主收：Folia 的开关只让**它自己**的页面透明，`document/styles/base.scss`
+ * （`--backgroundColor`）还会给 `html / body` 上色，`#root` 再到 `.app-container`
+ * 还压着皮肤底色 + 色斑渐变 + 自定义背景图（那一层在 `app.scss`）—— 任一层留着，
+ * 用户看到的都是「MD 的主题背景」，而不是桌面。
+ *
+ * 退出 Folia（属性被删）时规则自动失效，背景图原样回来，不留任何内联残留。
+ */
+html[data-folia-transparent="1"],
+html[data-folia-transparent="1"] body,
+html[data-folia-transparent="1"] #root {
+    background: transparent !important;
+}
+
+.folia-mode {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    /**
+     * ⚠️ 这里**必须是透明**，不能画底色。
+     *
+     * 「点击穿透 + 背景透明」要的效果是整页变成桌面动态壁纸：Folia 那边把
+     * `transparentPlayerBackground` 打开后，舞台页面自己就不再画背景了 —— 此时能看到
+     * 什么，取决于这层和 BrowserWindow 的 `.folia-mode`。宿主窗口已按 `transparent: true`
+     * 创建，这里再画一层 `#05050a` 就把桌面挡住了。
+     *
+     * 平时看不出来：舞台页正常时有自己的背景层；加载态 / 占位符各有各的底色。
+     */
+    background: transparent;
+    color: #fff;
+    /* 无边框窗口：模式里没有原生标题栏，拖窗热区单独给（见 .folia-mode--top） */
+    user-select: none;
+}
+
+/* --------------------------------------------------------------- 画面 */
+
+.folia-mode--stage {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+}
+
+/**
+ * ⚠️ 必须是 `display: flex`，不能写 `block`。
+ *
+ * Electron 的 `<webview>` 内部是一层 iframe，靠宿主元素的 flex 布局撑满；
+ * 改成 `block` 之后元素自身量出来还是 100%×100%，但**guest 页面的 viewport
+ * 会掉回默认 300×150** —— 表现是 Folia 画面被压成顶部一条、下面全黑，
+ * 而且 DOM 里查元素尺寸一切正常，极难排查（已踩过）。
+ */
+.folia-mode--webview {
+    width: 100%;
+    height: 100%;
+    border: none;
+    display: flex;
+    background: transparent;
+}
+
+.folia-mode--placeholder,
+.folia-mode--loading {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    color: rgba(255, 255, 255, 0.66);
+    background: radial-gradient(circle at 50% 40%, #1a1730, #05050a 70%);
+}
+
+.folia-mode--loading {
+    background: transparent;
+    pointer-events: none;
+    letter-spacing: 0.04em;
+}
+
+/* ------------------------------------------------------------- 顶部条 */
+
+/**
+ * 壁纸模式（穿透 + 鼠标离开顶部热区）：画面之外的 chrome 全部让位。
+ *
+ * 只改 `opacity` / `pointer-events`，不改 `display`：鼠标贴回顶部时热区逻辑会先关掉穿透，
+ * 这一层跟着淡回来，不需要重新布局，也不会把 webview 顶掉。
+ */
+.folia-mode[data-through="true"][data-chrome="hidden"] {
+    .folia-mode--top,
+    .folia-mode--dock-zone {
+        opacity: 0;
+        pointer-events: none;
+    }
+}
+
+.folia-mode--dock-zone {
+    transition: opacity 220ms ease;
+}
+
+.folia-mode--top {
+    position: absolute;
+    top: 0;
+    /**
+     * ⚠️ **不能从 x=0 开始画**。
+     *
+     * 这一条是「左上角返回按钮 hover 闪退、点不动」的根因：
+     * Folia 播放页自己的返回按钮在 `absolute top-6 left-6`（约 20,26，37×37），
+     * 它的显隐由 Folia 的 `pointer.move` 决定 —— 只有指针落在**左上角 120×120 热区**
+     * 里才显示，移出该热区立刻收回（`VisualizerShell.tsx` 的
+     * `PLAYER_CHROME_HOTSPOT_SIZE = 120`）。
+     *
+     * 以前这条顶栏是 `left: 0` 且整条 `-webkit-app-region: drag`：拖拽区会**吞掉鼠标事件**
+     * （不进 webview）。于是指针一旦抬到 48px 以内，客人页面就收不到 mousemove ——
+     * 按钮要么浮出来又因为「指针已在热区外」的判断而闪掉，要么显示着但点击被宿主吃掉。
+     * Folia 桌面版没有这层覆盖，所以它很灵敏。
+     *
+     * 把顶栏起点让到 132px（> 120 热区 + 一点余量），左上角整块还给 Folia 自己，
+     * 返回按钮就恢复成桌面版的手感。窗口拖动仍然靠这条顶栏（x≥132 的部分）。
+     *
+     * 2026-11-19：左侧的返回 / 品牌 / 当前曲目整块已删除，条上只剩右侧一排按钮；
+     * 左半段是空的拖窗热区（`justify-content: flex-end` 把按钮压到右边，不留占位）。
+     */
+    left: 132px;
+    right: 0;
+    z-index: 40;
+    /** ≥48px：鼠标一进顶部就能稳定停在条上，不会因为轻微移动掉出悬停区 */
+    height: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+    padding: 0 14px;
+    box-sizing: border-box;
+    opacity: 0.42;
+    transition: opacity 180ms ease;
+    /* 无边框窗口的拖窗热区：整条顶栏可拖，控件单独 no-drag */
+    -webkit-app-region: drag;
+
+    &:hover {
+        opacity: 1;
+    }
+}
+
+/*
+ * 左上角「返回」/ 品牌 / 当前曲目（`.folia-mode--back` / `--brand` / `--now` / `--origin`）
+ * 已按用户要求从顶栏整块删除 —— 顶栏现在只画右侧按钮。
+ *
+ * - 返回：Folia 自己的悬浮返回（左上 120×120 热区）+ 右键 + Esc；
+ * - 曲目：Folia 播放页自己的控制栏 / 宿主底部胶囊。
+ */
+
+.folia-mode--exit {
+    -webkit-app-region: no-drag;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 50%;
+    background: rgba(20, 18, 30, 0.5);
+    color: rgba(255, 255, 255, 0.86);
+    cursor: pointer;
+    backdrop-filter: blur(14px);
+    transition:
+        background 160ms ease,
+        color 160ms ease,
+        transform 160ms ease;
+
+    &:hover {
+        background: rgba(255, 95, 143, 0.9);
+        color: #fff;
+        transform: scale(1.06);
+    }
+
+    & svg {
+        width: 13px;
+        height: 13px;
+    }
+}
+
+/* ------------------------------------------------------- 底部控制栏 */
+
+/*
+ * 底部控制栏：`melo=player` 之后这块由 Folia 自己画（收起是一条进度胶囊，
+ * 悬停展开成封面 + 标题 + 全排按钮 + 快捷键行），宿主的胶囊继续留着会和它叠在一起。
+ */
+.folia-mode[data-native-dock="true"] .folia-mode--dock-zone {
+    display: none;
+}
+
+.folia-mode--dock-zone {
+    position: absolute;
+    z-index: 20;
+    left: 50%;
+    bottom: 22px;
+    transform: translateX(-50%);
+    /* 留出一圈热区，鼠标靠近就能展开（否则要精确停在胶囊上） */
+    padding: 18px 26px;
+    -webkit-app-region: no-drag;
+}
+
+.folia-mode--dock {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    height: 48px;
+    padding: 0 10px 0 6px;
+    box-sizing: border-box;
+    border-radius: 999px;
+    background: rgba(18, 16, 26, 0.58);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.32);
+    backdrop-filter: blur(22px) saturate(1.2);
+    transition:
+        gap 220ms ease,
+        padding 220ms ease,
+        background 220ms ease;
+}
+
+.folia-mode--dock-zone:hover .folia-mode--dock {
+    gap: 2px;
+    padding: 0 16px 0 8px;
+    background: rgba(18, 16, 26, 0.74);
+}
+
+/**
+ * 封面缩略图：收起状态下和播放键一起构成「迷你播放器」。
+ *
+ * 只做视觉，不参与交互（`draggable=false` 在 JSX 里给了）——点封面没有额外动作，
+ * 免得和「点开播放页」的老习惯打架。
+ */
+.dock-cover {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    margin-right: 6px;
+    border-radius: 8px;
+    object-fit: cover;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
+    transition:
+        width 220ms ease,
+        height 220ms ease,
+        margin 220ms ease;
+}
+
+.folia-mode--dock-zone:hover .dock-cover {
+    width: 32px;
+    height: 32px;
+    margin-right: 10px;
+}
+
+.dock-btn {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: none;
+    cursor: pointer;
+    color: rgba(255, 255, 255, 0.92);
+    background: transparent;
+    transition:
+        color 160ms ease,
+        transform 160ms ease;
+
+    & svg {
+        width: 17px;
+        height: 17px;
+    }
+
+    &:hover {
+        color: #fff;
+        transform: scale(1.08);
+    }
+}
+
+.dock-btn--play {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #6a5cff, #b14bff 48%, #ff5f8f);
+    box-shadow: 0 6px 18px rgba(177, 75, 255, 0.34);
+
+    & svg {
+        width: 15px;
+        height: 15px;
+    }
+
+    &:hover {
+        transform: scale(1.05);
+    }
+}
+
+.dock-btn--skip {
+    width: 30px;
+    height: 30px;
+}
+
+/**
+ * 「展开才有」的元素。
+ *
+ * 用 `max-width: 0 + opacity: 0` 而不是 `display: none`：
+ * 后者不参与过渡，鼠标一移开会「啪」地消失；前者能平滑收窄。
+ */
+.dock-extra {
+    flex: none;
+    max-width: 0;
+    opacity: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    transition:
+        max-width 240ms ease,
+        opacity 180ms ease,
+        margin 240ms ease;
+}
+
+.folia-mode--dock-zone:hover .dock-extra {
+    opacity: 1;
+}
+
+.folia-mode--dock-zone:hover .dock-btn--skip,
+.folia-mode--dock-zone:hover .dock-meta,
+.folia-mode--dock-zone:hover .dock-time {
+    max-width: 220px;
+}
+
+.folia-mode--dock-zone:hover .dock-btn--skip {
+    margin: 0 1px;
+}
+
+.dock-meta {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+    margin: 0 2px 0 10px;
+    line-height: 1.25;
+}
+
+.dock-meta--title {
+    font-size: 12.5px;
+    color: rgba(255, 255, 255, 0.94);
+    max-width: 200px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.dock-meta--artist {
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.52);
+    max-width: 200px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.dock-progress {
+    position: relative;
+    flex: none;
+    width: 0;
+    height: 4px;
+    margin: 0;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.18);
+    opacity: 0;
+    cursor: pointer;
+    transition:
+        width 240ms ease,
+        opacity 180ms ease,
+        margin 240ms ease;
+}
+
+.folia-mode--dock-zone:hover .dock-progress {
+    width: 180px;
+    margin: 0 12px;
+    opacity: 1;
+}
+
+.dock-progress--fill {
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #6a5cff, #b14bff 52%, #ff5f8f);
+    pointer-events: none;
+}
+
+.dock-progress--thumb {
+    position: absolute;
+    top: 50%;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #fff;
+    transform: translate(-50%, -50%);
+    box-shadow: 0 0 0 2px rgba(177, 75, 255, 0.45);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 160ms ease;
+}
+
+.folia-mode--dock-zone:hover .dock-progress--thumb {
+    opacity: 1;
+}
+
+.dock-time {
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.6);
+    font-variant-numeric: tabular-nums;
+}
+
+/* --------------------------------------------------------- 设置面板 */
+
+.folia-mode--settings {
+    position: absolute;
+    z-index: 30;
+    right: 22px;
+    bottom: 22px;
+    -webkit-app-region: no-drag;
+
+    /**
+     * 齿轮与面板之间有 12px 空隙。面板本身可能带 `overflow-y`（矮窗口），
+     * 那样它自己的 `::after` 桥会被裁掉，所以把桥挪到外层这个不裁剪的容器上。
+     */
+    &::before {
+        content: "";
+        position: absolute;
+        left: -8px;
+        right: -8px;
+        bottom: 100%;
+        height: 16px;
+    }
+
+    /* 面板要向上展开，鼠标从按钮移到面板之间不能断开 hover */
+    &:hover .settings-panel,
+    &:focus-within .settings-panel,
+    &.is-open .settings-panel {
+        opacity: 1;
+        pointer-events: auto;
+        transform: translateY(0) scale(1);
+    }
+
+    &:hover .settings-trigger,
+    &:focus-within .settings-trigger,
+    &.is-open .settings-trigger {
+        background: rgba(255, 255, 255, 0.16);
+        color: #fff;
+    }
+}
+
+.settings-trigger {
+    width: 40px;
+    height: 40px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 50%;
+    background: rgba(18, 16, 26, 0.58);
+    color: rgba(255, 255, 255, 0.8);
+    cursor: pointer;
+    backdrop-filter: blur(20px);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.28);
+    transition:
+        background 160ms ease,
+        color 160ms ease,
+        transform 160ms ease;
+
+    & svg {
+        width: 16px;
+        height: 16px;
+    }
+
+    &:hover {
+        transform: scale(1.05);
+    }
+}
+
+.settings-panel {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 12px);
+    width: 288px;
+    padding: 14px;
+    box-sizing: border-box;
+    border-radius: 16px;
+    background: rgba(18, 16, 26, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.4);
+    backdrop-filter: blur(24px) saturate(1.2);
+    /* 矮窗口里展开歌词样式网格后不越出画面 */
+    max-height: calc(100vh - 132px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(6px) scale(0.98);
+    transform-origin: bottom right;
+    transition:
+        opacity 180ms ease,
+        transform 200ms ease;
+
+    /**
+     * 齿轮与面板之间有 12px 空隙，鼠标穿过去时如果不补一块不可见的「桥」，
+     * `:hover` 会断一帧、面板闪一下再回来。伪元素把面板的可命中区域向下延伸。
+     */
+    &::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 100%;
+        height: 14px;
+    }
+}
+
+.settings-panel--title {
+    display: block;
+    margin-bottom: 10px;
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.4);
+}
+
+/* 行：左侧标签，右侧当前值与展开箭头 */
+.settings-row--picker {
+    margin-bottom: 8px;
+}
+
+.settings-value {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 26px;
+    padding: 0 8px 0 10px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.06);
+    color: rgba(255, 255, 255, 0.92);
+    font-size: 12px;
+    cursor: pointer;
+    transition:
+        background 160ms ease,
+        border-color 160ms ease;
+
+    &:hover {
+        background: rgba(255, 255, 255, 0.12);
+    }
+}
+
+.settings-caret {
+    font-size: 9px;
+    line-height: 1;
+    color: rgba(255, 255, 255, 0.5);
+    transition: transform 160ms ease;
+
+    &[data-open="true"] {
+        transform: rotate(180deg);
+    }
+}
+
+/* 17 项 / 6 项选择器：三列网格，跟 Folia 面板的一格一格对齐 */
+.settings-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    margin: 2px 0 12px;
+    padding: 8px;
+    box-sizing: border-box;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.04);
+    max-height: 236px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+
+    &::-webkit-scrollbar {
+        width: 6px;
+    }
+
+    &::-webkit-scrollbar-thumb {
+        background: rgba(255, 255, 255, 0.14);
+        border-radius: 999px;
+    }
+}
+
+.settings-cell {
+    height: 28px;
+    padding: 0 4px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.05);
+    color: rgba(255, 255, 255, 0.78);
+    font-size: 11.5px;
+    cursor: pointer;
+    transition:
+        background 140ms ease,
+        color 140ms ease,
+        border-color 140ms ease;
+
+    &:hover {
+        background: rgba(255, 255, 255, 0.13);
+        color: #fff;
+    }
+
+    &[data-active="true"] {
+        border-color: rgba(177, 75, 255, 0.65);
+        background: rgba(177, 75, 255, 0.22);
+        color: #fff;
+        font-weight: 600;
+    }
+}
+
+.settings-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.settings-label {
+    flex: none;
+    /* 「歌词样式」四个字：给足宽度，别让 40px 把它截成两个字 */
+    min-width: 52px;
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.6);
+}
+
+.settings-select,
+.settings-input {
+    flex: 1;
+    min-width: 0;
+    height: 28px;
+    padding: 0 8px;
+    box-sizing: border-box;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.06);
+    color: rgba(255, 255, 255, 0.92);
+    font-size: 12px;
+    outline: none;
+
+    &:focus {
+        border-color: rgba(177, 75, 255, 0.7);
+    }
+}
+
+.settings-select option {
+    /* 原生下拉的列表层不受 backdrop 影响，必须给实色背景，否则是白底白字 */
+    background: #1b1826;
+    color: #fff;
+}
+
+.settings-input {
+    margin-bottom: 10px;
+}
+
+.settings-check {
+    cursor: pointer;
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.82);
+
+    & input {
+        width: 14px;
+        height: 14px;
+        accent-color: #b14bff;
+        cursor: pointer;
+    }
+}
+
+.settings-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 4px;
+}
+
+.settings-action {
+    flex: 1;
+    height: 28px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.06);
+    color: rgba(255, 255, 255, 0.84);
+    font-size: 11.5px;
+    cursor: pointer;
+    transition:
+        background 160ms ease,
+        color 160ms ease;
+
+    &:hover {
+        background: rgba(255, 255, 255, 0.14);
+        color: #fff;
+    }
+}
+
+.settings-status {
+    display: block;
+    margin-top: 10px;
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.36);
+    font-variant-numeric: tabular-nums;
+
+    &.is-connected {
+        color: rgba(126, 231, 176, 0.8);
+    }
+}
+
+/* --------------------------------------------------------- 浅色主题 */
+
+.folia-mode[data-daylight="true"] {
+    .folia-mode--dock,
+    .settings-trigger {
+        background: rgba(255, 255, 255, 0.66);
+        border-color: rgba(30, 24, 46, 0.1);
+        color: rgba(30, 24, 46, 0.82);
+        box-shadow: 0 12px 34px rgba(60, 40, 90, 0.16);
+    }
+
+    .folia-mode--dock-zone:hover .folia-mode--dock {
+        background: rgba(255, 255, 255, 0.88);
+    }
+
+    .settings-panel {
+        background: rgba(255, 252, 253, 0.92);
+        border-color: rgba(30, 24, 46, 0.08);
+        color: rgba(30, 24, 46, 0.9);
+    }
+
+    .settings-label,
+    .settings-status {
+        color: rgba(30, 24, 46, 0.5);
+    }
+
+    .settings-select,
+    .settings-input,
+    .settings-action {
+        background: rgba(30, 24, 46, 0.05);
+        border-color: rgba(30, 24, 46, 0.1);
+        color: rgba(30, 24, 46, 0.86);
+    }
+
+    .settings-panel--title {
+        color: rgba(30, 24, 46, 0.4);
+    }
+
+    .settings-value {
+        background: rgba(30, 24, 46, 0.05);
+        border-color: rgba(30, 24, 46, 0.1);
+        color: rgba(30, 24, 46, 0.86);
+    }
+
+    .settings-caret {
+        color: rgba(30, 24, 46, 0.45);
+    }
+
+    .settings-grid {
+        background: rgba(30, 24, 46, 0.04);
+    }
+
+    .settings-cell {
+        background: rgba(30, 24, 46, 0.05);
+        border-color: rgba(30, 24, 46, 0.1);
+        color: rgba(30, 24, 46, 0.72);
+
+        &:hover {
+            background: rgba(30, 24, 46, 0.1);
+            color: rgba(30, 24, 46, 0.95);
+        }
+
+        &[data-active="true"] {
+            border-color: rgba(146, 60, 220, 0.55);
+            background: rgba(146, 60, 220, 0.16);
+            color: rgba(40, 20, 66, 0.96);
+        }
+    }
+
+    .settings-select option {
+        background: #fff;
+        color: #1e182e;
+    }
+
+    .settings-check {
+        color: rgba(30, 24, 46, 0.8);
+    }
+
+    .folia-mode--exit {
+        background: rgba(255, 255, 255, 0.7);
+        border-color: rgba(30, 24, 46, 0.1);
+        color: rgba(30, 24, 46, 0.78);
+    }
+}
+
+/*
+ * 顶部「外观」/「资料库」两颗按钮（`.folia-mode--appearance-toggle`）已按用户要求删除：
+ * 顶栏只留窗口功能按钮 + 退出。外观大棚与资料库浮层的渲染分支仍在（见 mode-view.tsx），
+ * 但 2026-11-19 起没有宿主入口。
+ */
+
+/*
+ * 外观大棚：整块盖住舞台与底部 dock。
+ *
+ * `display: flex` 不是排版选择 —— `<webview>` 用 block 时 guest viewport 会掉回 150px 高，
+ * 画面被压成顶上一条（元素量出来是满的，DOM 里看不出问题）。
+ */
+.folia-mode--appearance-webview {
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    display: flex;
+    width: 100%;
+    height: 100%;
+    border: none;
+    background: #14121a;
+}
+
+/* 「穿透」按钮沿用窗口按钮的形状（`.folia-mode--win`），不需要额外尺寸规则 */
+
+/*
+ * 窗口按钮（全屏 / 最小化 / 最大化 / 关闭）。
+ *
+ * 形状照 Folia 播放页右上角那一排：方角小按键、半透明底、悬停才亮起来。
+ * 和 `.folia-mode--exit`（圆形、悬停变粉）刻意不一样 —— 一个退出的是模式，
+ * 一个关的是窗口，误点的代价差得远。
+ */
+.folia-mode--win {
+    -webkit-app-region: no-drag;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    background: rgba(20, 18, 30, 0.42);
+    color: rgba(255, 255, 255, 0.78);
+    cursor: pointer;
+    backdrop-filter: blur(14px);
+    transition:
+        background 150ms ease,
+        color 150ms ease;
+
+    &:hover {
+        background: rgba(255, 255, 255, 0.18);
+        color: #fff;
+    }
+
+    /* 「穿透」按钮打开时保持高亮（它和窗口按钮共用这套形状） */
+    &[data-active="true"] {
+        background: rgba(255, 255, 255, 0.18);
+        color: #fff;
+    }
+
+    & svg {
+        width: 13px;
+        height: 13px;
+    }
+}
+
+.folia-mode--win-close:hover {
+    background: #e5484d;
+    border-color: rgba(229, 72, 77, 0.6);
+}
+
+/*
+ * 资料库刷新：与窗口按钮同排同高（用户反馈：位置要在顶栏窗口按钮那一排）。
+ *
+ * 冷却中按钮里显示剩余秒数（不再画图标），正在刷新时图标自转；禁用态降低不透明度，
+ * 但仍保留边界，避免和旁边的窗口按钮看起来像缺了一块。
+ */
+.folia-mode--lib-refresh {
+    /* 比窗口按钮略宽：图标旋转时的视觉重量小，秒数（两位）也需要一点横向空间。 */
+    width: 36px;
+
+    & svg {
+        width: 14px;
+        height: 14px;
+    }
+
+    &[data-folia-library-refresh="refreshing"] svg {
+        animation: folia-lib-refresh-spin 900ms linear infinite;
+    }
+
+    &:disabled {
+        cursor: default;
+        opacity: 0.55;
+    }
+
+    &[data-folia-library-refresh="cooling"] {
+        color: rgba(255, 255, 255, 0.62);
+    }
+}
+
+.folia-mode--lib-refresh-count {
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+}
+
+@keyframes folia-lib-refresh-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/*
+ * 资料库：Folia 原生书库页。
+ *
+ * 压在舞台之上、顶部条之下（`z-index` 25 < 40）：这样书库全屏铺开，但「退出 / 外观 / 穿透」
+ * 仍然点得到。`display: flex` 与舞台同理 —— 用 block 时 `<webview>` 的 guest viewport
+ * 会掉回 150px 高，画面被压成顶上一条。
+ */
+.folia-mode--library-webview {
+    position: absolute;
+    inset: 0;
+    z-index: 25;
+    display: flex;
+    width: 100%;
+    height: 100%;
+    border: none;
+    background: #14121a;
+}

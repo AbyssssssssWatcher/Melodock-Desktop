@@ -1,0 +1,10 @@
+{
+  "name": "spike-qqapi",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Spike: 验证 @yakult-green-tea/qq-music-api 能否作为独立子进程使用（仅验证，不接入业务）",
+  "type": "module",
+  "dependencies": {
+    "@yakult-green-tea/qq-music-api": "^3.3.6"
+  }
+}

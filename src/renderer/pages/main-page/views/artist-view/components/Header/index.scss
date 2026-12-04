@@ -1,0 +1,173 @@
+/**
+ * 歌手页标题区：左写真 + 右信息。
+ *
+ * 视觉口径对齐 `MusicSheetlikeView/components/Header`（同样的 24px 上边距、
+ * 同样的标题字号与「信息行用 · 分隔」的写法），避免同一套骨架出现两种观感。
+ *
+ * 配色全部走项目已有的 CSS 变量（`--textColor` / `--primaryColor` / `--placeholderColor`），
+ * 这些变量由 `document/styles/wujie-tokens.scss` 按主题改写，
+ * 只有「写真阴影」和「次级文字」在深色下需要单独一档（见文件底部）。
+ */
+.artist-view--header {
+    margin-top: 8px;
+    display: flex;
+    align-items: flex-start;
+    gap: 24px;
+    /* 高度不写死：简介很长（qq 音乐一两千字）展开后要能把整页撑开 */
+    min-width: 0;
+}
+
+/* ── 左侧：歌手写真 ─────────────────────────────────── */
+.artist-view--header-photo {
+    flex: none;
+    width: 200px;
+    height: 200px;
+    border-radius: 14px;
+    overflow: hidden;
+    background: var(--placeholderColor);
+    box-shadow: var(--artist-photo-shadow);
+
+    & img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        border-radius: 14px;
+        /* 写真比例千奇百怪，cover 保证不变形；焦点默认居中 */
+        object-fit: cover;
+        user-select: none;
+        -webkit-user-drag: none;
+    }
+}
+
+/* ── 右侧：信息区 ───────────────────────────────────── */
+.artist-view--header-info {
+    flex: 1;
+    /* 关键：不加 min-width: 0，长别名 / 长歌名会把整个 flex 容器撑出横向滚动条 */
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    /* 让信息区与写真底边视觉齐平，但内容少时也不会被拉伸 */
+    justify-content: center;
+    min-height: 200px;
+}
+
+.artist-view--header-title-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+
+    /* Tag 不要被长名字挤压 */
+    & > *:first-child {
+        flex: none;
+    }
+}
+
+.artist-view--header-title {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-size: 1.8rem;
+    font-weight: 700;
+    line-height: 1.3;
+    color: var(--textColor);
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    -webkit-user-drag: none;
+    user-select: text;
+}
+
+.artist-view--header-alias {
+    font-size: 0.92rem;
+    line-height: 1.5;
+    color: var(--artist-secondary-text);
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    user-select: text;
+}
+
+/**
+ * 统计行：`共 123 首歌曲 · 12 张专辑`。
+ *
+ * 分隔符用 `::before` 而不是把 `·` 拼进字符串 —— 文案里带变量时拼字符串
+ * 会让「有几个统计项」和「怎么分隔」两件事耦在一起，以后加一项还得改拼装逻辑。
+ */
+.artist-view--header-stats {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    font-size: 0.92rem;
+    color: var(--artist-secondary-text);
+
+    & span:not(:first-child)::before {
+        content: "·";
+        margin: 0 8px;
+        opacity: 0.7;
+    }
+}
+
+/**
+ * 「展示热门前 30 首」——比统计行再淡一档。
+ *
+ * 它解释的是「为什么 `共 979 首` 但列表只有 30 行」，属于**注解**而不是数据，
+ * 所以不能和「共 N 首 / M 张专辑」同权重，否则会变成两条并列的「数字」。
+ */
+.artist-view--header-partial {
+    opacity: 0.75;
+}
+
+/* ── 简介（可折叠） ─────────────────────────────────── */
+.artist-view--header-description-wrap {
+    min-width: 0;
+}
+
+.artist-view--header-description {
+    font-size: 0.95rem;
+    line-height: 1.9;
+    color: var(--artist-secondary-text);
+    /* qq 音乐的简介带换行，保留它比压成一坨好读 */
+    white-space: pre-line;
+    user-select: text;
+
+    &[data-fold="true"] {
+        display: -webkit-box;
+        /* 行数由组件通过内联 CSS 变量传入（默认 3），视觉与「是否显示展开」同源 */
+        -webkit-line-clamp: var(--artist-desc-lines, 3);
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+}
+
+.artist-view--header-description-toggle {
+    margin-top: 6px;
+    padding: 0;
+    border: none;
+    background: none;
+    font-size: 0.92rem;
+    line-height: 1.6;
+    color: var(--primaryColor);
+    cursor: pointer;
+
+    &:hover {
+        text-decoration: underline;
+    }
+}
+
+/* ── 深色主题补偿 ───────────────────────────────────── */
+
+/**
+ * 主题由 `core/theme` 写到 `html[data-theme]` 上（见 `renderer/app.scss` 的同一套选择器）。
+ *
+ * - `--textSecondary` 在深色下仍是 `#808080`（没有跟随主题改写），压在深色底上偏暗，
+ *   所以这里换一档更亮的次级文字；
+ * - 写真阴影在深色下要加重，否则 200×200 的白底照片会「糊」进背景里。
+ */
+html[data-theme="dark"] .artist-view--container {
+    --artist-secondary-text: rgba(255, 255, 255, 0.62);
+    --artist-photo-shadow: 0 6px 22px rgba(0, 0, 0, 0.55);
+}

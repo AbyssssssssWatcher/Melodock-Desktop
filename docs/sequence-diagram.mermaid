@@ -1,0 +1,75 @@
+sequenceDiagram
+    autonumber
+    actor U as 用户
+    participant F as Folia 页面 (library)
+    participant MT as melodockTransport
+    participant NP as main now-playing HTTP
+    participant PB as provider-bridge (IPC)
+    participant PS as renderer provider-source
+    participant AGG as account-feed 聚合器
+    participant PAB as platform-adapter bridge (IPC)
+    participant AD as 平台适配器 wy/tx/kg
+
+    %% ===== 汇流 A：平台账号 5 分类 -> F 推荐/歌单/探索 =====
+    rect rgb(235,245,255)
+    Note over U,AD: 数据源A：平台账号 5 分类 -> F 分页
+    U->>F: 打开资料库「推荐/歌单/探索」
+    F->>MT: getDailySongs()/getUserPlaylists()/getFeed()
+    MT->>NP: POST /melo/provider/accountFeed {platform,kind}
+    NP->>PB: request("accountFeed", params)
+    PB->>PS: IPC @main/folia/provider-request
+    PS->>AGG: getFeed(kind)
+    loop 每个已登录平台
+        AGG->>PAB: getAccountFeed(platform, kind)
+        PAB->>AD: IPC account-feed -> adapter.getAccountFeed
+        AD-->>PAB: IAccountFeedPage {available,itemType,items}
+        PAB-->>AGG: 页
+    end
+    AGG-->>PS: 跨平台合并页 (platform 角标)
+    PS-->>PB: respondProvider(data)
+    PB-->>NP: data
+    NP-->>MT: JSON
+    MT->>F: normalizeSong/Collection 按 itemType
+    F-->>U: 渲染歌曲行 / 歌单墙 / 电台 section
+    end
+
+    %% ===== 汇流 B：MD 已有数据 -> F 分页 =====
+    rect rgb(240,255,240)
+    Note over F,PS: 数据源B：MD 已有数据 -> F 分页（既有链路，补 resolver）
+    F->>MT: getDailySongs() -> action "daily"
+    MT->>NP: POST /melo/provider/daily
+    NP->>PB: request("daily")
+    PB->>PS: IPC
+    PS->>PS: resolveDaily() = loadDailyAll()
+    PS-->>F: 歌曲列表 (日推卡)
+    F->>MT: getUserPlaylists() -> action "playlists"
+    PS->>PS: resolvePlaylists() + resolveMergedCollection 账号副本
+    PS-->>F: 本地歌单优先的合并页
+    F->>MT: getFeed() -> action "explore"
+    PS->>PS: resolveExplore() 注入新歌/热歌 + radio section
+    PS-->>F: {sections:[...]}
+    end
+
+    %% ===== Bug6：歌曲块点歌手名 -> 歌手页 =====
+    rect rgb(255,248,235)
+    Note over F,PS: Bug6：name-ref 修复后歌手页可打开
+    U->>F: 点歌曲块歌手名
+    F->>MT: omni.getSongCatalogRefs(song)
+    MT->>MT: normalizeArtists 带 catalogRef(artist:auto:name:xxx)
+    F->>MT: catalog.getArtistDetail(artistRef)
+    MT->>NP: POST /melo/provider/artist {part:detail}
+    NP->>PS: resolveArtist -> resolveArtistRef(name)
+    PS->>PS: searchArtists 反查真 id -> getArtistDetail
+    PS-->>F: 歌手详情 + 热歌 + 专辑
+    F-->>U: 歌手页非空
+    end
+
+    %% ===== Bug7：MD -> F 反向 Queue 事件 =====
+    rect rgb(255,235,235)
+    Note over PS,F: Bug7：新增 Queue 反向 action
+    U->>PS: 在 MD 播放/切歌
+    PS->>NP: WS broadcast "Queue" {tracks:[...]}
+    NP->>F: WebSocket 推送 Queue
+    F->>F: nowPlayingProvider.onQueue -> queue store
+    F-->>U: 队列页 / Lattice 拼贴页显示曲目
+    end

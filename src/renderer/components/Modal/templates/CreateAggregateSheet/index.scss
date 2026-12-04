@@ -1,0 +1,316 @@
+.aggregate-modal {
+    width: 420px;
+    max-width: calc(100vw - 48px);
+    max-height: 80vh;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    padding: 16px 18px 18px;
+    border-radius: 14px;
+    background: var(--surfaceBg, #fff);
+    color: var(--textColor);
+    box-shadow: 0 18px 50px var(--shadowColor, rgba(0, 0, 0, 0.24));
+}
+
+.aggregate-modal--header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 1.05rem;
+    font-weight: 600;
+
+    & button {
+        width: 26px;
+        height: 26px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: none;
+        border-radius: 50%;
+        background: transparent;
+        color: var(--textSecondary);
+        cursor: pointer;
+
+        &:hover {
+            background: var(--listHoverColor);
+            color: var(--textColor);
+        }
+    }
+}
+
+.aggregate-modal--desc {
+    margin: 6px 0 14px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--textSecondary);
+}
+
+.aggregate-modal--field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 14px;
+    font-size: 12px;
+    color: var(--textSecondary);
+
+    & input {
+        height: 34px;
+        padding: 0 10px;
+        border: 1px solid var(--dividerColor);
+        border-radius: 8px;
+        background: var(--placeholderColor);
+        color: var(--textColor);
+        font-size: 13px;
+        outline: none;
+
+        &:focus {
+            border-color: var(--primaryColor);
+        }
+
+        &::placeholder {
+            color: var(--textSecondary);
+            opacity: 1;
+        }
+    }
+}
+
+.aggregate-modal--list-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+    font-size: 12px;
+    color: var(--textSecondary);
+
+    & .aggregate-modal--count {
+        font-variant-numeric: tabular-nums;
+    }
+}
+
+.aggregate-modal--list {
+    flex: 1;
+    min-height: 80px;
+    overflow-y: auto;
+    border: 1px solid var(--dividerColor);
+    border-radius: 10px;
+}
+
+/*
+ * 分组（我的订阅 / 我的收藏）
+ *
+ * 分组标题用「小字号 + 半透明底」的粘性头部：列表可能几十行，
+ * 滚到中间时仍要能看出下面这些条目属于订阅还是收藏。
+ */
+.aggregate-modal--group {
+    & + & {
+        border-top: 1px solid var(--dividerColor);
+    }
+}
+
+.aggregate-modal--group-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--textSecondary);
+    background: var(--placeholderColor);
+}
+
+.aggregate-modal--group-empty {
+    padding: 12px 10px;
+    font-size: 12px;
+    color: var(--textSecondary);
+}
+
+.aggregate-modal--empty {
+    padding: 24px 16px;
+    text-align: center;
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--textSecondary);
+}
+
+.aggregate-modal--item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    cursor: pointer;
+    border-bottom: 1px solid var(--dividerColor);
+
+    &:last-child {
+        border-bottom: none;
+    }
+
+    &:hover {
+        background: var(--listHoverColor);
+    }
+
+    &[data-selected="true"] {
+        background: var(--brandSoft, var(--listActiveColor));
+    }
+
+    & input[type="checkbox"] {
+        width: 14px;
+        height: 14px;
+        flex: none;
+        accent-color: var(--primaryColor);
+        cursor: pointer;
+    }
+}
+
+.aggregate-modal--item-cover {
+    width: 32px;
+    height: 32px;
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+    overflow: hidden;
+    background: var(--placeholderColor);
+    color: var(--textSecondary);
+
+    & img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+}
+
+.aggregate-modal--item-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.aggregate-modal--item-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+}
+
+.aggregate-modal--item-sub {
+    font-size: 11px;
+    color: var(--textSecondary);
+}
+
+/* 「我喜欢」标记：它在收藏组里形态特殊（随时会被点红心改内容） */
+.aggregate-modal--item-tag {
+    margin-left: 6px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--placeholderColor);
+    color: var(--textSecondary);
+    font-size: 10.5px;
+    font-weight: 400;
+}
+
+/*
+ * 聚合形态选择器（仅全选订阅时出现）
+ *
+ * 用两个并排的「分段按钮」而不是 radio：选项只有两个，且每个都要带一句解释
+ * （快照 vs 持续同步），按钮本身能放下两行文案。
+ */
+.aggregate-modal--mode {
+    margin-top: 12px;
+}
+
+.aggregate-modal--mode-head {
+    margin-bottom: 6px;
+    font-size: 12px;
+    color: var(--textSecondary);
+}
+
+.aggregate-modal--mode-options {
+    display: flex;
+    gap: 8px;
+}
+
+.aggregate-modal--mode-item {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--dividerColor);
+    background: transparent;
+    color: var(--textColor);
+    text-align: left;
+    cursor: pointer;
+    transition:
+        border-color 120ms ease,
+        background-color 120ms ease;
+
+    &:hover {
+        border-color: var(--primaryColor);
+    }
+
+    &[data-active="true"] {
+        border-color: var(--primaryColor);
+        background: var(--brandSoft, var(--listActiveColor));
+    }
+}
+
+.aggregate-modal--mode-title {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.aggregate-modal--mode-desc {
+    font-size: 11px;
+    line-height: 1.4;
+    color: var(--textSecondary);
+}
+
+.aggregate-modal--hint {
+    margin: 8px 0 0;
+    font-size: 11.5px;
+    color: var(--textSecondary);
+}
+
+.aggregate-modal--footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 14px;
+}
+
+.aggregate-modal--btn {
+    height: 32px;
+    padding: 0 18px;
+    border: 1px solid var(--dividerColor);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--textColor);
+    font-size: 13px;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+        background: var(--listHoverColor);
+    }
+
+    &:disabled {
+        opacity: 0.45;
+        cursor: default;
+    }
+}
+
+.aggregate-modal--btn-primary {
+    border-color: transparent;
+    background: var(--primaryColor);
+    color: #fff;
+
+    &:hover:not(:disabled) {
+        background: var(--primaryColor);
+        filter: brightness(0.94);
+    }
+}

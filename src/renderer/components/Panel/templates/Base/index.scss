@@ -1,0 +1,76 @@
+.components--panel-base {
+  /* 播放页是 fixed + z-index:5000，面板必须固定定位并压过它，
+     否则在播放页里点「播放队列」看不到面板 */
+  position: fixed;
+  z-index: 20000;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  background-color: var(--maskColor);
+  cursor: default !important;
+
+  &[data-cover-header=true] {
+    top: calc(-1 * var(--appHeaderHeight));
+  }
+
+  & .components--panel-base-content {
+    border-top-left-radius: 8px;
+    background-color: var(--backgroundColor);
+    overflow-y: auto;
+    width: 40vw;
+    height: 100%;
+    box-shadow: var(--shadow, var(--shadowColor) -2px 0px 2px);
+    display: flex;
+    flex-direction: column;
+
+    & .components--panel-base-header {
+      width: 100%;
+      display: flex;
+      height: 3rem;
+      box-sizing: border-box;
+      padding-left: 1rem;
+      padding-right: 1rem;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 1.2rem;
+      font-weight: 600;
+      user-select: none;
+      /* background-color: rgba($color: #000000, $alpha: 0.1); */
+      border-bottom: 1px solid var(--dividerColor);
+      flex-shrink: 0;
+
+      & .components--panel-base-header-close {
+        $size: 18px;
+        width: $size;
+        height: $size;
+
+        & svg {
+          width: $size;
+          height: $size;
+        }
+      }
+    }
+  }
+}
+
+/* 浮动模式：播放队列 —— 不盖遮罩，右侧一张悬浮圆角卡片 */
+.components--panel-base[data-floating="true"] {
+    background-color: transparent !important;
+    /* 容器必须能吃事件：否则点空白处收不到，面板关不掉 */
+    pointer-events: auto;
+    padding: 12px 12px 12px 0;
+
+    & .components--panel-base-content {
+        pointer-events: auto;
+        width: 340px;
+        height: 100%;
+        border-radius: 14px;
+        box-shadow: 0 10px 36px rgba(0, 0, 0, 0.18);
+        border: 1px solid var(--dividerColor);
+        background: var(--surfaceBg);
+    }
+}

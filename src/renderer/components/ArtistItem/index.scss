@@ -1,0 +1,123 @@
+/**
+ * 歌手卡片（搜索页「歌手」结果网格）。
+ *
+ * 与 `MusicSheetlikeItem` 同一套口径：纵向 flex + 封面 `flex: none` 固定 1:1，
+ * 文字区固定高度（名字 1 行 + 简介 2 行），保证同排卡片封面顶部对齐、卡高一致。
+ */
+.components--artist-item-container {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+
+  & .artist-img-wrapper {
+    width: 100%;
+    flex: none;
+    aspect-ratio: 1;
+    -webkit-user-drag: none;
+    border-radius: 8px;
+    overflow: hidden;
+    position: relative;
+
+    & .artist-play-info {
+      position: absolute;
+      box-sizing: border-box;
+      left: 0;
+      bottom: 0;
+      background-color: rgba($color: #000000, $alpha: 0.2);
+      backdrop-filter: blur(50px);
+      width: 100%;
+      height: 1.8rem;
+      font-size: 0.85rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: #eee;
+      padding-left: 4px;
+      padding-right: 4px;
+      white-space: nowrap;
+
+      & .play-count {
+        display: flex;
+        align-items: center;
+
+        & svg {
+          margin-right: 2px;
+        }
+      }
+    }
+
+    & img {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      -webkit-user-drag: none;
+      border-radius: 8px;
+      object-fit: cover;
+      transition: transform ease-out 400ms;
+
+      &:hover {
+        transform: scale(1.1);
+      }
+    }
+  }
+
+  & .media-info {
+    margin-top: 6px;
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+
+    /**
+     * 歌手名行：名字 + 来源平台角标。
+     *
+     * 名字可以省略号截断、角标不被压扁 —— 角标是搜索页区分
+     * 「同名歌手来自哪个平台」的唯一线索。
+     */
+    & .title-row {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    & .title {
+      min-width: 0;
+      flex: 0 1 auto;
+      font-size: 1.1rem;
+      line-height: 1.35;
+      /* 名字固定一行高度（省略号截断），同排卡片不会因为名字长短改变高度 */
+      min-height: 1.35em;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+
+      &:hover {
+        color: var(--primaryColor);
+      }
+    }
+
+    & .title-platform {
+      flex: none;
+    }
+
+    & .desc {
+      font-size: 0.9rem;
+      line-height: 1.35;
+      /* 固定两行高度：简介只有一行时第二行留空 */
+      min-height: 2.7em;
+      margin-top: 4px;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      opacity: 0.8;
+      overflow: hidden;
+      overflow-wrap: anywhere;
+    }
+  }
+}

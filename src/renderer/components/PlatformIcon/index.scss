@@ -1,0 +1,95 @@
+/**
+ * 平台来源角标（`components/PlatformIcon`）。
+ *
+ * 视觉 = **一枚缩小版 app icon**，两种素材：
+ * - **PNG**（7 家，含咪咕）：图标自带圆角与底色 → tile 透明、无内描边，图标铺满 100%；
+ * - **SVG**（spotify）：tile 铺 `nativeLogos.ts` 给的底色，原生 SVG 内缩 68% ——
+ *   与首页平台筛选器（`PlatformFilter/index.scss` 的 `.platform-filter--tile`）同一套比例，
+ *   只是尺寸小得多。
+ */
+
+.platform-icon {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+    line-height: 1;
+    user-select: none;
+}
+
+.platform-icon--tile {
+    display: grid;
+    place-items: center;
+    flex: none;
+    /* 相对圆角：13~30px 都是同一个"app icon"观感（与筛选器 28% 一致） */
+    border-radius: 28%;
+    /* 细白内描边：浅色页面底色上，浅色图标（QQ 黄）也能立住 */
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+}
+
+.platform-icon--logo {
+    /* svg 根上的 width/height="200" 会被 CSS 覆盖；68% 内缩是「像 app icon」的关键 */
+    display: block;
+    width: 68%;
+    height: 68%;
+    /* MD 用 <img>（透明白字形）；svg 用不到它，但对 img 保证等比不拉伸 */
+    object-fit: contain;
+    pointer-events: none;
+}
+
+/*
+ * PNG 官方 app icon（7 家：wy / tx / kg / kw / mg / qishui / bodian）。
+ *
+ * PNG **自带圆角与底色**，所以外层 tile 必须透明、且**不能**再加内描边
+ * （`--tile` 的 `inset box-shadow` 叠加会画出双框脏边）；图标铺满 100%，
+ * `object-fit: contain` 只保证极端比例下不拉伸。
+ */
+.platform-icon--tile-png {
+    background: transparent;
+    box-shadow: none;
+}
+
+.platform-icon--png-logo {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+/*
+ * MeloDock 用**原版完整 App 图标**（`logo.png`，自带紫粉渐变底）：
+ * 方块透明 + 图标铺满 100%，不内缩 —— 原版渐变底就在图标里，避免「小方块套大方块」。
+ * 与首页平台选择器 `.home-platform-selector__md-logo` 同一口径。
+ */
+.platform-icon--tile-md {
+    background: transparent;
+    box-shadow: none;
+}
+
+.platform-icon--md-logo {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.platform-icon--label {
+    font-size: 11px;
+    color: var(--wujie-secondaryText, rgba(60, 60, 67, 0.6));
+    white-space: nowrap;
+}
+
+/*
+ * 文字兜底（两种原生素材都没有的平台：B站 / 本地 / 插件音源 / 未知 key）。
+ * 只渲染一个汉字或首字，**不自绘图标、不改品牌色** —— 目的只是保证不出现空白单元格。
+ * 颜色沿用次级文字色，尺寸由组件按 `size * 0.72` 注入。
+ */
+.platform-icon--fallback-text {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1em;
+    line-height: 1;
+    font-weight: 500;
+    color: var(--wujie-secondaryText, rgba(60, 60, 67, 0.6));
+    white-space: nowrap;
+    user-select: none;
+}

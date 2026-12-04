@@ -1,0 +1,202 @@
+/**
+ * 平台筛选器（首页四区 + 收藏专辑页 + 排行榜 / 歌单漫游 / 搜索页共用同一份）。
+ *
+ * 视觉 / 尺寸全部照抄 LiziAir 的平台图标条（`app.css:6282-6299`）：
+ * 32px 基线等比换算到 MD 的 46px（PEAK 69px、gap 9px），
+ * **放大由 `useDockMagnify` 每帧写内联宽高**，CSS 只负责静止外观与状态色。
+ *
+ * 三条容易写错的约束：
+ * 1. `overflow` 必须是 `visible` —— 否则上浮 + 放大被裁；
+ * 2. 图标按钮**不能有 `transition: width / height / transform`** —— 内联样式每帧在写，
+ *    加过渡会二次缓动，手感变糊；
+ * 3. 圆角用**相对值** 28%（不是 13px）：放大后 px 圆角会越来越方，看着不像同一枚图标。
+ */
+
+/** 与 `useDockMagnify` 里 `LIFT_RATIO` / 尺寸常量对齐的缓动曲线（LiziAir `tokens.css:81`） */
+$dock-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+.platform-filter {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    /*
+     * 宽度要「按内容收缩」，不能撑满父级：
+     * - Dock 放大用行的**静止几何中心**当指针基准，行宽若等于整页宽，基准会跑到图标右边老远；
+     * - `.account-cards` 是 flex column（缺省 stretch），不写这行会被拉成整页宽。
+     */
+    width: fit-content;
+    max-width: 100%;
+    /* 峰值生长 23px + 上浮 9.7px，上下都要留出余量，且放大不能被裁 */
+    padding: 10px 2px 8px;
+    /*
+     * 收紧与上下区块的间距（父级 `.account-cards` 的 gap 是 26px，这里吃掉一部分）。
+     *
+     * 水平方向用 `auto`：图标条**在整行里居中**（用户明确要求；父级 `.account-cards`
+     * 是 `flex-direction: column`，`align-self` 再兜一次 —— `margin: auto` 在 flex
+     * 交叉轴上同样吃掉剩余空间）。两处都写是有意的：`auto` 覆盖块级父容器
+     * （排行榜 / 歌单漫游 / 搜索页），`align-self` 覆盖 flex 父容器（首页四区）。
+     * ⚠️ 只改对齐方式，**不要动 Dock 放大**（`useDockMagnify` 每帧读行的
+     * `getBoundingClientRect()`，居中后基准跟着变，逻辑无需改动）。
+     */
+    margin: -6px auto -12px;
+    align-self: center;
+    overflow: visible;
+}
+
+.platform-filter--item {
+    flex: 0 0 auto;
+    width: 46px;
+    height: 46px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    /* 选中环 / 焦点环用 currentColor，值来自 `--i-ink`（黄底平台用近黑，红 / 蓝底用白） */
+    color: var(--i-ink, #fff);
+    /* 只过渡「不参与布局」的属性：宽高与 transform 由 rAF 每帧直接写 */
+    transition:
+        opacity 160ms $dock-ease,
+        box-shadow 160ms $dock-ease;
+
+    /* 键盘聚焦不要浏览器默认方框，用方块自己的环表达 */
+    &:focus {
+        outline: none;
+    }
+
+    &:focus-visible {
+        outline: 2px solid currentColor;
+        outline-offset: 2px;
+    }
+
+    /**
+     * 未登录：灰态（LiziAir `.is-off`）。
+     *
+     * 仍然可点（点击打开登录弹窗），所以光标保持 pointer —— 比 LiziAir 的 `default`
+     * 更诚实：这里点了真的有反应。
+     */
+    &[data-logged-in="false"] {
+        opacity: 0.45;
+    }
+}
+
+.platform-filter--tile {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    /* 相对圆角：放大后观感不变（LiziAir 用 28%） */
+    border-radius: 28%;
+    /* 底色 = 图标自身底色，由组件以 `--i-bg` 注入 */
+    background: var(--i-bg, #888);
+    /* 只留一圈极细的白内描边，让方块边缘在浅底上也能立住 */
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+    transition: box-shadow 160ms $dock-ease;
+}
+
+.platform-filter--logo {
+    /* svg 根上的 width/height="200" 会被 CSS 覆盖；68% 内缩是「像 app icon」的关键 */
+    display: block;
+    width: 68%;
+    height: 68%;
+    /*
+     * Dock 放大时从「基准百分比」往上长（`useDockMagnify` 读这个变量）。
+     * 普通平台字形 68% 起步；MeloDock 的完整 App 图标在它自己的样式里覆盖成 100%，
+     * 这样指针扫过时不会被压到 68%（「hover 后 MD 变小」的根因）。
+     */
+    --logo-base: 68;
+    object-fit: contain;
+    pointer-events: none;
+}
+
+/** hover：小幅上浮（指针在行内时会被 rAF 写的内联 transform 接管，这里只兜「没跑 JS」的情况） */
+.platform-filter--item:hover {
+    transform: translateY(-1px);
+}
+
+/**
+ * 选中态：2px 平台 ink 色外环 + 1px 极细深色边 + 一层柔光。
+ *
+ * 为什么外环外面还要加一条 1px 深色边：wy / kg 的 ink 是**白色**，而首页底色是浅的 ——
+ * 白环贴在白底上等于隐形（真机首版就是这样，肉眼看不出哪枚被选中）。补一条极淡的
+ * 深色边，白环才有了轮廓；深色主题下这条深色边自己隐身，白环直接可见。
+ */
+.platform-filter--item[data-selected="true"] .platform-filter--tile {
+    box-shadow:
+        0 0 0 2px var(--i-ink, #fff),
+        0 0 0 3px rgba(0, 0, 0, 0.16),
+        0 0 0 8px rgba(255, 255, 255, 0.16),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+
+/* ==========================================================================
+ * 切换动画（四处筛选器共用；时序在 `useSwitchRipple.ts`）
+ *
+ * 只有加载中一段：
+ * 图标中心一个**细线圆环**，1s 扩到视口 20% 后淡出；`animation` 无限循环
+ * 就等价于「每 1 秒新起一圈」，不需要 JS 追加节点。
+ *
+ * 加载结束就整层卸载，**没有**「完成瞬间铺满全屏」的第二段（2026-11-19 用户要求删掉）。
+ *
+ * 色值只认组件注入的 `--pf-ripple-color`（= `nativeLogos.background`），
+ * 这里**不写任何平台色**。
+ *
+ * 为什么整体挂 body（portal）：图标条可能在滚动 / 有 `transform` 的祖先里，
+ * `position: fixed` 挂在原处会相对那个祖先定位并被裁切。
+ * ========================================================================== */
+
+.platform-filter-ripple {
+    /* 覆盖整个窗口：`inset: 0` 让子元素的 left/top 直接用视口坐标 */
+    position: fixed;
+    inset: 0;
+    /*
+     * 纯装饰层，必须让点击穿透：圆环扩散期间用户可能正好在点别处。
+     * 7000 = 压过顶栏(2000) / 播放条(4000) / tooltip(6001)，仍低于弹窗(10010)。
+     */
+    z-index: 7000;
+    pointer-events: none;
+}
+
+/** 加载中的细线圆环 */
+.platform-filter-ripple--ring {
+    position: absolute;
+    /*
+     * 直径 = 视口长边的 20%（用户口径「扩散到全 UI 页面的 20% 左右」）。
+     * 用 `vmax` 而不是 px：窗口缩放 / 全屏时比例不变。
+     */
+    width: 20vmax;
+    height: 20vmax;
+    box-sizing: border-box;
+    /* 1.5px：既是一根细线，又在 2x / 3x 屏上不会糊成 3px 的粗边 */
+    border: 1.5px solid var(--pf-ripple-color, #fff);
+    border-radius: 50%;
+    /* 起点 = 点击的那个点（left / top 由组件按视口坐标写入） */
+    transform: translate(-50%, -50%) scale(0.3);
+    will-change: transform, opacity;
+    /*
+     * `linear` + `infinite`：1s 走完一圈，下一秒立刻从头再来 —— 视觉上就是
+     * 「每 1 秒出现一个新圈」，且上一圈刚好在出现的同时消失（用户描述的两段时长相等）。
+     */
+    animation: platform-filter-ripple-ring 1s linear infinite;
+}
+
+@keyframes platform-filter-ripple-ring {
+    from {
+        transform: translate(-50%, -50%) scale(0.3);
+        opacity: 0.8;
+    }
+
+    to {
+        transform: translate(-50%, -50%) scale(1);
+        opacity: 0;
+    }
+}
+
+/**
+ * 系统要求「减少动态效果」→ 整层直接隐藏（JS 侧 `useSwitchRipple` 也已经不启动动画，
+ * 这里再兜一次：万一有人绕过 hook 直接渲染覆盖层，也不会出现扫描动画）。
+ */
+@media (prefers-reduced-motion: reduce) {
+    .platform-filter-ripple {
+        display: none;
+    }
+}

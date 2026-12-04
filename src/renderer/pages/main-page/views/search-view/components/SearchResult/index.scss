@@ -1,0 +1,88 @@
+/**
+ * 歌曲标签页顶部的工具条（播放全部 / 随机播放）。
+ *
+ * 视觉与歌手页 `artist-view--actions`、专辑页页头按钮行同一套语言（32px 高、胶囊描边）：
+ * 三处都是「页面上的一组次要动作」，长得不一致用户会以为行为也不同。
+ *
+ * 颜色全部走主题变量（`--textColor` / `--dividerColor` / `--primaryColor` /
+ * `--listHoverColor` / `--brandSoft`）—— 深色主题下这几个变量会被 `core/theme` 换掉，
+ * 硬编码 `#000` 会让按钮在深色底上直接消失。
+ */
+.search-view--music-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 4px 0 10px;
+}
+
+.search-view--music-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--dividerColor);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--textColor);
+  font-size: 13px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+
+  /* 图标跟着字号走，不单独定一套尺寸 */
+  & svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  &:hover:not(:disabled) {
+    background: var(--listHoverColor);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  &--primary {
+    border-color: var(--primaryColor);
+    color: var(--primaryColor);
+
+    &:hover:not(:disabled) {
+      background: var(--brandSoft);
+    }
+  }
+}
+
+.search-view--plugins {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  margin-bottom: 12px;
+  font-size: 1.1rem;
+  gap: 8px 14px;
+
+  & .plugin-item {
+    box-sizing: border-box;
+    height: 2rem;
+    border-radius: 1rem;
+    padding: 2px 8px;
+
+    border: 1px solid currentColor;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    &[data-selected="true"] {
+      border: none;
+      background-color: var(--primaryColor);
+      color: white;
+    }
+  }
+}

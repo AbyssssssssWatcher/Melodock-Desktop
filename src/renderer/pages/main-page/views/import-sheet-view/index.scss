@@ -1,0 +1,416 @@
+/**
+ * 导入歌单页样式（T38）
+ */
+.import-sheet-container {
+    height: 100%;
+    box-sizing: border-box;
+    padding: 28px 32px 40px;
+    overflow-y: auto;
+    background: var(--backgroundColor);
+}
+
+.import-sheet--header {
+    margin-bottom: 20px;
+
+    h1 {
+        margin: 0 0 6px;
+        color: var(--textColor);
+    }
+}
+
+.import-sheet--desc {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--textSecondary);
+    max-width: 560px;
+}
+
+.import-sheet--card {
+    padding: 16px 18px;
+    border-radius: 14px;
+    border: 1px solid var(--dividerColor);
+    /**
+     * 卡片底色跟随主题：深色下用深色面板，浅色下用白色面板。
+     * 之前写死 rgba(255,255,255,.6)，深色主题里卡片变成浅灰、输入框变成黑砖，
+     * 对比极端且文字糊成一片。保持 82% 不透明，背景图仍能透出来。
+     */
+    background: color-mix(in srgb, var(--surfaceBg, #ffffff) 82%, transparent);
+    margin-bottom: 16px;
+}
+
+.import-sheet--card-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+    font-size: 14px;
+    color: var(--textColor);
+}
+
+.import-sheet--loading {
+    margin-left: auto;
+    font-size: 12px;
+    color: var(--textSecondary);
+}
+
+.import-sheet--input {
+    width: 100%;
+    min-height: 84px;
+    box-sizing: border-box;
+    resize: vertical;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--dividerColor);
+    /**
+     * 用「卡片内凹陷」的语义色 `--placeholderColor`（浅色 #f2f3f5 / 深色 #26262a），
+     * **不要**用 `--backgroundColor`：那是页面最底色，深色主题下接近纯黑，
+     * 叠在浅色卡片上会变成一块黑砖，占位文字直接看不见。
+     * 这个 token 和搜索框、封面占位是同一个，两边主题都成立。
+     */
+    background: var(--placeholderColor);
+    color: var(--textColor);
+    font-size: 13px;
+    line-height: 1.5;
+    outline: none;
+    transition: border-color 120ms ease;
+
+    &::placeholder {
+        color: var(--textSecondary);
+        /* 浏览器默认会给 placeholder 再打一层透明度，叠在深色底上就糊了 */
+        opacity: 1;
+    }
+
+    &:focus {
+        border-color: var(--primaryColor, #1ed760);
+    }
+
+    &[data-error="true"] {
+        border-color: #e5484d;
+    }
+}
+
+.import-sheet--hint {
+    margin-top: 8px;
+    font-size: 12px;
+    line-height: 1.4;
+
+    &[data-type="error"] {
+        color: #e5484d;
+    }
+
+    &[data-type="ok"] {
+        color: var(--primaryColor, #1ed760);
+    }
+
+    &[data-type="muted"] {
+        color: var(--textSecondary);
+    }
+}
+
+.import-sheet--fallback {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 10px 14px;
+    margin-bottom: 16px;
+    border-radius: 12px;
+    border: 1px dashed var(--dividerColor);
+    font-size: 12px;
+    color: var(--textSecondary);
+}
+
+.import-sheet--picker {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 16px;
+    font-size: 13px;
+    color: var(--textColor);
+}
+
+.import-sheet--picker-label {
+    font-weight: 600;
+}
+
+.import-sheet--picker-tip {
+    font-size: 12px;
+    color: var(--textSecondary);
+}
+
+.import-sheet--select {
+    height: 32px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid var(--dividerColor);
+    /* 与粘贴框同源：卡片内凹陷色，深浅主题都成立 */
+    background: var(--placeholderColor);
+    color: var(--textColor);
+    font-size: 13px;
+    outline: none;
+    cursor: pointer;
+}
+
+.import-sheet--result-head {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.import-sheet--cover {
+    width: 64px;
+    height: 64px;
+    flex-shrink: 0;
+    border-radius: 12px;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--dividerColor);
+    color: var(--textSecondary);
+
+    img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+}
+
+.import-sheet--meta {
+    min-width: 0;
+    flex: 1;
+}
+
+.import-sheet--title {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--textColor);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.import-sheet--sub {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--textSecondary);
+}
+
+.import-sheet--badge {
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--dividerColor);
+    color: var(--textColor);
+}
+
+.import-sheet--play {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 34px;
+    padding: 0 14px;
+    border-radius: 10px;
+    border: 1px solid var(--dividerColor);
+    background: transparent;
+    color: var(--textColor);
+    font-size: 13px;
+    cursor: pointer;
+    flex-shrink: 0;
+
+    &:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+}
+
+.import-sheet--boundary {
+    margin-top: 12px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: rgba(255, 196, 0, 0.12);
+    color: #b07400;
+    font-size: 12px;
+}
+
+/*
+ * 「汽水只提供曲目信息」提示条（**仅当预览里含 qishui 曲目**时渲染）。
+ *
+ * 这是「说明性信息」而不是警告/错误，所以用 `--infoColor` 语义色，
+ * 不借 `.import-sheet--boundary` 那套琥珀色（那表示「导入少了歌」，语义不同）。
+ * 底色由 `color-mix` 从 `--infoColor` 派生，**不硬编码任何色值**——
+ * `--infoColor` / `--textSecondary` 在 `document/styles/variables.scss` 的根级就定义了，
+ * 换主题（深色 / 浅色 / 皮肤）时跟着一起变，所以这里连 `var()` 的 fallback 都不写。
+ */
+.import-sheet--playable-hint {
+    display: flex;
+    align-items: flex-start;
+    margin-top: 12px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    border-left: 3px solid var(--infoColor);
+    background: color-mix(in srgb, var(--infoColor) 12%, transparent);
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--textSecondary);
+}
+
+.import-sheet--rows {
+    margin-top: 14px;
+    border-top: 1px solid var(--dividerColor);
+    padding-top: 8px;
+}
+
+.import-sheet--row {
+    display: grid;
+    grid-template-columns: 28px minmax(0, 2fr) minmax(0, 1.2fr) 56px;
+    align-items: center;
+    gap: 10px;
+    height: 34px;
+    font-size: 13px;
+    color: var(--textColor);
+    border-bottom: 1px solid var(--dividerColor);
+}
+
+.import-sheet--row-index,
+.import-sheet--row-artist,
+.import-sheet--row-duration {
+    color: var(--textSecondary);
+    font-size: 12px;
+}
+
+.import-sheet--row-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.import-sheet--row-artist {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.import-sheet--row-duration {
+    text-align: right;
+}
+
+.import-sheet--rows-more {
+    padding: 10px 0 2px;
+    font-size: 12px;
+    color: var(--textSecondary);
+}
+
+/*
+ * 落点按钮组（收藏 / 订阅）
+ *
+ * 位置在结果列表**之前**（见 index.tsx 的注释），所以这里要自带下间距；
+ * 结果列表自身也有 `margin-bottom: 16px`，两者不叠加（一个管「到下面的距离」，
+ * 一个管「页面末尾的距离」），页面间距仍是统一的 16px 节奏。
+ */
+.import-sheet--commit {
+    display: flex;
+    align-items: stretch;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+}
+
+/*
+ * 落点按钮组（收藏 / 订阅）。
+ *
+ * 只有两个按钮并排，按钮内部自带标题 + 一行说明（`desc`），
+ * **不再额外渲染说明行**——那行字和两个 `desc` 说的是同一件事，用户反馈是多余的。
+ */
+.import-sheet--landing {
+    display: flex;
+    gap: 12px;
+    flex: 1;
+    min-width: 320px;
+}
+
+.import-sheet--landing-item {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--dividerColor);
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+    transition:
+        border-color 120ms ease,
+        background-color 120ms ease;
+
+    /**
+     * 悬停 / 提交中的高亮一律走主题色。
+     *
+     * 这里原本硬编码了粉红（rgb 255/107/107），跟 `--primaryColor`
+     * 的品牌绿完全不是一个色系：边框是绿的、底色是红的。现在边框用主题色，
+     * 底色用 `--brandSoft`（= 主题色 12% 透明），提交中再深一档用 `color-mix`。
+     */
+    &:hover:not(:disabled) {
+        border-color: var(--primaryColor, #1ed760);
+        background: var(--brandSoft, rgba(30, 215, 96, 0.12));
+    }
+
+    &:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+    }
+
+    /* 正在提交的那个按钮：保留高亮，让用户知道点的是哪个 */
+    &[data-busy="true"] {
+        opacity: 1;
+        border-color: var(--primaryColor, #1ed760);
+        background: color-mix(in srgb, var(--primaryColor, #1ed760) 20%, transparent);
+    }
+}
+
+.import-sheet--landing-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--textColor);
+}
+
+.import-sheet--landing-desc {
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--textSecondary);
+}
+
+.import-sheet--btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 44px;
+    padding: 0 20px;
+    border-radius: 12px;
+    border: 1px solid var(--dividerColor);
+    background: transparent;
+    color: var(--textColor);
+    font-size: 14px;
+    cursor: pointer;
+    align-self: center;
+
+    &:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+}
+
+.import-sheet--btn-primary {
+    border: none;
+    background: var(--primaryColor, #1ed760);
+    color: #fff;
+    min-width: 200px;
+}

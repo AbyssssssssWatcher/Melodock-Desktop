@@ -1,0 +1,192 @@
+/**
+ * 排行榜样式
+ *
+ * ⚠️ 卡片（`.toplist-card*`）是改造前就有的视觉，**一个字都没动** ——
+ * 本次只新增了「平台分页」这一层（`.toplist-view--platform*`），
+ * 样式取值与「歌单漫游」页（`recommend-sheets-view`）的平台分页保持同源。
+ */
+.toplist-view--container {
+    height: 100%;
+    box-sizing: border-box;
+    padding: 28px 32px 40px;
+    overflow-y: auto;
+    background: var(--backgroundColor);
+}
+
+.toplist-view--header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 22px;
+
+    & h1 {
+        margin: 0 0 6px;
+        color: var(--textColor);
+    }
+}
+
+.toplist-view--desc {
+    margin: 0;
+    font-size: 13px;
+    color: var(--wujie-secondaryText, rgba(60, 60, 67, 0.6));
+}
+
+.toplist-view--refresh {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 14px;
+    border-radius: 999px;
+    border: 1px solid var(--dividerColor);
+    background: transparent;
+    color: var(--textColor);
+    font-size: 13px;
+    cursor: pointer;
+    flex-shrink: 0;
+
+    &:hover:not(:disabled) {
+        background: var(--listHoverColor);
+    }
+
+    &:disabled {
+        opacity: 0.5;
+        cursor: default;
+    }
+}
+
+.toplist-view--error {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    margin-bottom: 18px;
+    border-radius: 12px;
+    background: rgba(215, 51, 55, 0.1);
+    color: var(--dangerColor, #d73337);
+    font-size: 13px;
+
+    & button {
+        border: none;
+        background: transparent;
+        color: inherit;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        text-decoration: underline;
+    }
+}
+
+/*
+ * 平台筛选区已换成 `PlatformFilterBar`（与首页同款原生 icon + 弹簧放大），
+ * 原来那排「胶囊 tab」的 `.toplist-view--platform*` 样式随组件一起删除 ——
+ * 不要再往这里加平台筛选样式，改 `components/PlatformFilter/index.scss`。
+ */
+
+.toplist-view--placeholder {
+    padding: 48px;
+    text-align: center;
+    border: 1px dashed var(--dividerColor);
+    border-radius: 16px;
+    color: var(--wujie-tertiaryText, rgba(60, 60, 67, 0.3));
+    font-size: 13px;
+}
+
+/* 榜单网格 */
+.toplist-view--grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+    gap: 18px 16px;
+    /* 同排卡片等高；卡片内部纵向 flex，封面顶边不受标题行数影响 */
+    align-items: stretch;
+}
+
+/**
+ * 榜单卡。
+ *
+ * 卡片是 `<button>`：被 grid `stretch` 拉高后 Chromium 会把内容垂直居中，
+ * 封面顶边就会随卡片高度浮动。改成纵向 flex 从顶部排，与歌单 / 专辑卡同一口径。
+ */
+.toplist-card {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    border: none;
+    background: transparent;
+    padding: 0;
+    cursor: pointer;
+    text-align: left;
+    min-width: 0;
+
+    &:hover .toplist-card--cover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 18px rgba(0, 0, 0, 0.14);
+    }
+}
+
+.toplist-card--cover {
+    position: relative;
+    width: 100%;
+    /* 关键：封面尺寸只由列宽决定 */
+    flex: none;
+    aspect-ratio: 1;
+    border-radius: 14px;
+    overflow: hidden;
+    background: var(--placeholderColor);
+    transition:
+        transform 140ms ease,
+        box-shadow 140ms ease;
+
+    & img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+    }
+}
+
+.toplist-card--cover-fallback {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--wujie-tertiaryText, rgba(60, 60, 67, 0.3));
+
+    & svg {
+        width: 30px;
+        height: 30px;
+    }
+}
+
+.toplist-card--badge {
+    position: absolute;
+    left: 8px;
+    bottom: 8px;
+    max-width: calc(100% - 16px);
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.55);
+    color: #fff;
+    font-size: 10px;
+    line-height: 1.5;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.toplist-card--title {
+    display: block;
+    flex: none;
+    margin-top: 8px;
+    /* 固定一行高度（单行省略），卡片高度不随标题长度变化 */
+    min-height: 1.4em;
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--textColor);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}

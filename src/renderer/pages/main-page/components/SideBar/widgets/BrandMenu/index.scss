@@ -1,0 +1,243 @@
+/**
+ * 左上角品牌下拉弹窗
+ *
+ * 定位约束：侧栏容器是 `overflow: hidden`（见 `SideBar/index.scss`），
+ * 所以**不能用负偏移或超出侧栏宽度**，否则右侧会被直接裁掉。
+ * 这里用 `left/right: 6px` 横向自适应，宽度天然跟着 `--sidebarWidth` 走，
+ * 用户把侧栏调宽调窄都不用改这里。
+ */
+.brand-menu-container {
+    position: absolute;
+    /** 品牌区有 padding-bottom，往上收一点点贴着手感更紧 */
+    top: calc(100% - 6px);
+    left: 6px;
+    right: 6px;
+    box-sizing: border-box;
+    padding: 6px;
+    border-radius: 10px;
+    z-index: 20;
+    background: var(--surfaceBg, #fff);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
+    border: 1px solid var(--dividerColor);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    /* 品牌区是 drag 区，弹窗必须整体 no-drag，否则里面点不动 */
+    -webkit-app-region: no-drag;
+    cursor: default;
+    user-select: none;
+
+    & .brand-menu--accounts {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        /** 账号多了不能把弹窗顶出屏幕，内部滚动 */
+        max-height: 40vh;
+        overflow-y: auto;
+    }
+
+    & .brand-menu--account {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 40px;
+        padding: 0 6px;
+        box-sizing: border-box;
+        border-radius: 8px;
+        cursor: pointer;
+        transition: background-color 120ms ease;
+
+        &:hover {
+            background: var(--listHoverColor);
+
+            & .brand-menu--account-logout {
+                opacity: 1;
+            }
+        }
+
+        &[data-active="true"] {
+            background: color-mix(in srgb, var(--primaryColor) 10%, transparent);
+        }
+
+        & .brand-menu--avatar {
+            width: 26px;
+            height: 26px;
+            flex: 0 0 auto;
+            border-radius: 50%;
+            object-fit: cover;
+            background: var(--dividerColor);
+            -webkit-user-drag: none;
+        }
+
+        /**
+         * MeloDock 的 logo 位：比普通头像多一层「可点」的暗示。
+         *
+         * 结构是「26px 槽位 + 里面一张图或渐变 logo + 右下角铅笔角标」，
+         * 角标常态透明、悬停才浮出来 —— 常显会让整列账号都显得可以编辑。
+         */
+        & .brand-menu--avatar-slot {
+            position: relative;
+            width: 26px;
+            height: 26px;
+            flex: 0 0 auto;
+            border-radius: 50%;
+            cursor: pointer;
+
+            & .brand-menu--avatar,
+            & .brand-menu--avatar-melo {
+                width: 100%;
+                height: 100%;
+                border-radius: 50%;
+            }
+
+            & .brand-menu--avatar-edit {
+                position: absolute;
+                right: -3px;
+                bottom: -3px;
+                width: 13px;
+                height: 13px;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                border-radius: 50%;
+                background: var(--surfaceBg, #fff);
+                box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
+                color: var(--textColor);
+                opacity: 0;
+                transform: scale(0.8);
+                transition: opacity 120ms ease, transform 120ms ease;
+                pointer-events: none;
+
+                & svg {
+                    width: 9px;
+                    height: 9px;
+                }
+            }
+
+            /* 悬停 logo 位本身 或 悬停整行时，角标浮出来 */
+            &:hover .brand-menu--avatar-edit {
+                opacity: 1;
+                transform: scale(1);
+            }
+        }
+
+        /**
+         * MeloDock 的默认 logo：定稿品牌 mark（图片）。
+         *
+         * 和左上角品牌区里那个大 logo 是**同一张图**（`assets/imgs/logo.png`），
+         * 用户在弹窗里看到的那块和菜单外看到的那块不会像两个东西。
+         * 图片自带渐变底，这里不再画渐变色，只负责裁成圆。
+         */
+        & .brand-menu--avatar-melo {
+            display: inline-block;
+            object-fit: cover;
+            -webkit-user-drag: none;
+        }
+
+        /** 「默认」标记：小小一枚胶囊，说明这行是内置的、不是登录出来的 */
+        & .brand-menu--account-tag {
+            flex: 0 0 auto;
+            font-size: 10px;
+            line-height: 1;
+            padding: 2px 5px;
+            border-radius: 999px;
+            color: var(--primaryColor);
+            background: var(--brandSoft, color-mix(in srgb, var(--primaryColor) 12%, transparent));
+            white-space: nowrap;
+        }
+
+        & .brand-menu--account-text {
+            flex: 1 1 auto;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            line-height: 1.25;
+        }
+
+        & .brand-menu--account-name-row {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            min-width: 0;
+        }
+
+        & .brand-menu--account-name {
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--textColor);
+            overflow: hidden;
+            white-space: nowrap;
+            text-overflow: ellipsis;
+        }
+
+        /** expired 的说明文字：小、告警色，但不喧宾夺主 */
+        & .brand-menu--account-hint {
+            font-size: 11px;
+            color: var(--dangerColor, #fc5f5f);
+            overflow: hidden;
+            white-space: nowrap;
+            text-overflow: ellipsis;
+        }
+
+        & .brand-menu--account-active {
+            flex: 0 0 auto;
+            display: inline-flex;
+            color: var(--primaryColor);
+        }
+
+        /**
+         * 「退出」平时藏着，悬停才出现。
+         * 常显会让整个列表看起来像一排删除按钮，用户不敢点行。
+         */
+        & .brand-menu--account-logout {
+            flex: 0 0 auto;
+            font-size: 12px;
+            color: var(--textSecondary, #6b7280);
+            opacity: 0;
+            transition: opacity 120ms ease, color 120ms ease;
+            padding: 2px 4px;
+            border-radius: 4px;
+
+            &:hover {
+                color: var(--dangerColor, #fc5f5f);
+                background: color-mix(in srgb, var(--dangerColor, #fc5f5f) 12%, transparent);
+            }
+        }
+    }
+
+    & .brand-menu--divider {
+        height: 1px;
+        margin: 4px 6px;
+        background: var(--dividerColor);
+        flex: 0 0 auto;
+    }
+
+    & .brand-menu--action {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 34px;
+        padding: 0 6px;
+        border-radius: 8px;
+        font-size: 13px;
+        color: var(--textColor);
+        cursor: pointer;
+        transition: background-color 120ms ease;
+
+        &:hover {
+            background: var(--listHoverColor);
+        }
+
+        & .brand-menu--action-icon {
+            $size: 20px;
+            width: $size;
+            height: $size;
+            flex: 0 0 auto;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 6px;
+            color: var(--textSecondary, #6b7280);
+        }
+    }
+}

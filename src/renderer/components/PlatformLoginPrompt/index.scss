@@ -1,0 +1,58 @@
+/**
+ * 「登录 QQ 音乐后…」占位卡样式。
+ *
+ * 视觉与首页卡片同源：浅色虚线圈 + 左侧平台图标 + 灰色说明 + 右侧胶囊按钮。
+ * 宽度 100%：首页是通栏，收藏专辑页也是通栏。
+ */
+
+.platform-login-prompt {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 18px 20px;
+    border: 1px dashed var(--dividerColor);
+    border-radius: 14px;
+    background: var(--cardHover);
+}
+
+.platform-login-prompt--text {
+    font-size: 13px;
+    color: var(--textSecondary);
+}
+
+.platform-login-prompt--button {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
+    margin-left: auto;
+    height: 28px;
+    padding: 0 12px 0 14px;
+    border-radius: 999px;
+    border: 1px solid var(--dividerColor);
+    background: var(--surfaceBg);
+    color: var(--primaryColor);
+    font-size: 12px;
+    cursor: pointer;
+    transition:
+        background-color 160ms ease,
+        border-color 160ms ease,
+        color 160ms ease;
+
+    & svg {
+        width: 12px;
+        height: 12px;
+    }
+
+    &:hover {
+        background: var(--primaryColor);
+        border-color: var(--primaryColor);
+        color: #fff;
+
+        & svg {
+            color: #fff;
+        }
+    }
+}

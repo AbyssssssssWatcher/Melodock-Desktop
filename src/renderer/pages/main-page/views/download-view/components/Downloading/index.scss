@@ -1,0 +1,158 @@
+.downloading-container {
+  width: 100%;
+  min-height: 300px;
+
+  & td {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* 操作列不允许省略号：三个按钮要完整显示 */
+  & td[data-column="actions"] {
+    overflow: visible;
+  }
+}
+
+/*
+ * 顶部工具条：批量编辑 + 全部/选中操作。
+ *
+ * 放在表格上方而不是塞进表头，是因为它是**任务级**操作（作用于多行），
+ * 放进某一行或某一列都会让人以为只影响那一列。
+ */
+.downloading-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 8px 4px 12px;
+}
+
+.downloading-toolbar--left,
+.downloading-toolbar--right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.downloading-toolbar--btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 999px;
+  /*
+   * 底色 / 悬停色一律走主题变量。
+   *
+   * 这里原来把粉红（rgb 255/107/107）写死成 `--brandSoft` 的兜底值，
+   * 变量没定义时整条工具条是粉的，跟主题色（品牌绿）撞色。
+   * 兜底值也改成品绿，任何情况下都不会再漏出红色。
+   */
+  background: var(--brandSoft, rgba(30, 215, 96, 0.12));
+  color: var(--textColor);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+
+  &:hover:not([data-disabled="true"]) {
+    background: var(--primaryColor, #1ed760);
+    color: #fff;
+  }
+
+  /* 「批量编辑」开启态：反色，明确当前处于批量模式 */
+  &[data-active="true"] {
+    background: var(--primaryColor, #1ed760);
+    color: #fff;
+  }
+
+  &[data-disabled="true"] {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  &--danger:hover:not([data-disabled="true"]) {
+    background: var(--dangerColor, #fc5f5f);
+    color: #fff;
+  }
+}
+
+.downloading-toolbar--hint {
+  font-size: 12px;
+  color: var(--textSecondary);
+}
+
+.downloading-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.downloading-actions--btn {
+  /*
+   * 行内操作按钮：胶囊 pill + 图标 + 文案，和歌单页 `SheetActions` 同一套观感。
+   *
+   * 用 `div[role="button"]` 而不是 `<button>`：全局 `div[role="button"]` 已经带了
+   * cursor / user-select / `[data-disabled]` 的置灰与 `pointer-events: none`，
+   * 换成原生 button 就得把这几条重新抄一遍，还容易和主题色对不上。
+   */
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid var(--dividerColor);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--textColor);
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease,
+    color 120ms ease;
+
+  /* 悬停底色用主题色的 8% 透明，跟导入页那张卡片的悬停观感保持一致 */
+  &:hover:not([data-disabled="true"]) {
+    border-color: var(--primaryColor, #1ed760);
+    background: color-mix(in srgb, var(--primaryColor, #1ed760) 8%, transparent);
+  }
+
+  &[data-disabled="true"] {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  /* 危险动作（删除）：全程走主题变量，别写死色值 —— 上一轮刚把写死的粉红清掉过 */
+  &--danger:hover:not([data-disabled="true"]) {
+    border-color: var(--dangerColor, #fc5f5f);
+    background: color-mix(in srgb, var(--dangerColor, #fc5f5f) 10%, transparent);
+    color: var(--dangerColor, #fc5f5f);
+  }
+}
+
+/*
+ * 表格外面的容器：批量模式多一列勾选框（44px），最小窗口下总宽度会超过内容区，
+ * 这里兜一层横向滚动，别让「操作」列被裁掉。
+ */
+.downloading-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.downloading-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 200px;
+  font-size: 13px;
+  color: var(--textSecondary);
+}

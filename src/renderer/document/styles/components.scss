@@ -1,0 +1,108 @@
+// 表单组件样式
+input {
+    outline: none;
+    font-size: 1rem;
+    padding: 0.4rem 0.6rem;
+    border-radius: 6px;
+    border: 1px solid var(--dividerColor);
+    box-sizing: border-box;
+    background: var(--placeholderColor);
+    color: var(--textColor);
+    transition: all 0.2s ease;
+
+    &:focus {
+        border-color: var(--primaryColor);
+        background: var(--backgroundColor);
+        box-shadow: 0 0 0 2px rgba(241, 125, 52, 0.1);
+    }
+
+    &::placeholder {
+        opacity: 0.6;
+        color: var(--textColor);
+    }
+}
+
+/**
+ * 按钮组件样式
+ *
+ * 统一成胶囊形：
+ * - primaryButton：主题色实底 + 白字
+ * - normalButton：浅灰实底 + 正文色，悬停切主题色
+ * - dangerButton：**始终红底**（清空 / 删除 / 移除这类破坏性操作）
+ *
+ * 之前是「描边 + 8% 淡色底」的方角样式，歌单页的按钮另外写了一套，
+ * 两套并存导致同样是"播放"按钮在不同页面长得不一样。
+ */
+div[role="button"] {
+    cursor: pointer;
+    user-select: none;
+    transition: all 0.2s ease;
+
+    &[data-disabled]:not([data-disabled="false"]) {
+        cursor: default;
+        opacity: 0.5;
+        pointer-events: none;
+    }
+
+    &[data-type="primaryButton"] {
+        height: 32px;
+        padding: 0 16px;
+        border: none;
+        border-radius: 999px;
+        background-color: var(--primaryColor);
+        color: #fff;
+        font-size: 13px;
+        line-height: 1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        white-space: nowrap;
+
+        &:hover {
+            background-color: color-mix(in srgb, var(--primaryColor) 88%, black);
+        }
+    }
+
+    &[data-type="normalButton"] {
+        height: 32px;
+        padding: 0 15px;
+        border: none;
+        border-radius: 999px;
+        background-color: var(--listHoverColor);
+        color: var(--textColor);
+        font-size: 13px;
+        line-height: 1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        white-space: nowrap;
+
+        &:hover {
+            background-color: var(--primaryColor);
+            color: #fff;
+        }
+    }
+
+    &[data-type="dangerButton"] {
+        height: 32px;
+        padding: 0 15px;
+        border: none;
+        border-radius: 999px;
+        background-color: var(--dangerColor);
+        color: #fff;
+        font-size: 13px;
+        line-height: 1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        white-space: nowrap;
+
+        &:hover {
+            background-color: color-mix(in srgb, var(--dangerColor) 85%, black);
+        }
+    }
+}
+

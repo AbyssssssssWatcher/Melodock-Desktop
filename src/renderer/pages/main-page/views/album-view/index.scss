@@ -1,0 +1,234 @@
+/**
+ * 专辑详情页（`/main/album/:platform/:id`）
+ *
+ * 页头自己写（原因见 index.tsx 文件头：`MusicSheetlikeView` 的 Header 表达不了
+ * 发行日期 / 唱片公司 / 可点击歌手），列表直接复用 `MusicList`。
+ *
+ * 所以这里只有四块样式：页头（封面 + 信息栏）、简介折叠、按钮行、空态/失败态。
+ * 尺寸与 `MusicSheetlikeView` 的页头保持一致（封面 160px / 标题 1.8rem），
+ * 这样「歌单页 ↔ 专辑页」来回切换时视觉不会跳。
+ */
+
+.album-view--container {
+  /* MusicList 的虚拟滚动用 `offsetTop` 算列表起点，页面需要是定位祖先 */
+  position: relative;
+}
+
+/* ── 页头 ───────────────────────────────────────────── */
+.album-view--header {
+  display: flex;
+  gap: 1.5rem;
+  margin-top: 24px;
+  min-height: 160px;
+
+  & .album-view--cover {
+    flex: none;
+    width: 160px;
+    height: 160px;
+    border-radius: 8px;
+    overflow: hidden;
+
+    & img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      user-select: none;
+      -webkit-user-drag: none;
+      border-radius: 8px;
+    }
+  }
+
+  & .album-view--info {
+    flex: 1;
+    /* flex 子项默认 min-width:auto，长专辑名会把整行撑破 */
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    row-gap: 0.75rem;
+  }
+
+  & .album-view--title {
+    margin: 0;
+    font-size: 1.8rem;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--textColor);
+    /* 专辑名可能很长：最多两行，超出省略（hover 有 title 提示全名） */
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    user-select: text;
+  }
+
+  /**
+   * 元信息行：平台胶囊 + 歌手 + 发行日期 + 唱片公司。
+   *
+   * 用 `flex-wrap` 而不是单行省略：小窗口下这四项一定放不下一行，
+   * 换行比把「唱片公司」裁掉更可读。
+   */
+  & .album-view--meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1.25rem;
+    font-size: 1rem;
+    line-height: 1.6;
+    color: var(--textColor);
+    opacity: 0.85;
+  }
+
+  /**
+   * 平台标识：原生 app icon + 平台名（`PlatformIcon`）。
+   * 改造前是「品牌色描边 + 纯文字」的自绘胶囊，与播放栏 / 歌单页同款；
+   * 全站图标换成原生 SVG 后，这三处一起改为图标 + 文字。
+   */
+  & .album-view--platform {
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    font-size: 11px;
+    line-height: 1;
+    white-space: nowrap;
+    flex: none;
+    opacity: 0.9;
+  }
+
+  & .album-view--meta-item {
+    display: inline-flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  & .album-view--meta-label {
+    opacity: 0.65;
+    white-space: nowrap;
+  }
+
+  /**
+   * 歌手链接：`ArtistLink` 默认长得像普通文字（继承字号/颜色），
+   * 这里只补一个主题色提示，让它一眼看出可以点。
+   */
+  & .album-view--artist {
+    color: var(--primaryColor);
+  }
+
+  & .album-view--artist-sep {
+    opacity: 0.55;
+    white-space: pre;
+  }
+
+  /**
+   * 简介折叠：默认 3 行，点击整块展开/收起。
+   *
+   * 不走「展开/收起」小按钮：简介是整段文字，点文字本身展开更符合直觉，
+   * 也避免了在页头再塞一个看不太懂的控件。
+   */
+  & .album-view--description {
+    font-size: 1rem;
+    line-height: 1.9;
+    color: var(--textColor);
+    opacity: 0.75;
+    white-space: pre-wrap;
+    cursor: pointer;
+
+    &[data-fold="true"] {
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+  }
+
+  /* 按钮行：贴底，与封面底边齐平 */
+  & .album-view--actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-top: auto;
+    padding-top: 0.5rem;
+  }
+
+  & .album-view--count {
+    align-self: center;
+    font-size: 12px;
+    line-height: 32px;
+    color: var(--textSecondary);
+    white-space: nowrap;
+  }
+}
+
+/* ── 列表区 ─────────────────────────────────────────── */
+.album-view--body {
+  width: 100%;
+  min-width: 0;
+  margin-top: 1.25rem;
+  /* 列表底部留白：播放条是悬浮的，最后一行要能滚出来 */
+  padding-bottom: 12px;
+  /*
+   * 批量管理用的复选框外观（`input.music-list--checkbox`）已归位到
+   * `components/MusicList/index.scss` —— 歌手页、歌单页、专辑页共用同一套，
+   * 写在这里只能救专辑页。这里有意识地**不留副本**，避免两处样式漂移。
+   */
+}
+
+/* ── 空态 / 失败态 / 地址不完整 ─────────────────────── */
+.album-view--placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 42vh;
+  padding: 48px 24px;
+  text-align: center;
+  color: var(--textSecondary);
+}
+
+.album-view--placeholder-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  margin-bottom: 6px;
+  border-radius: 18px;
+  background: var(--placeholderColor);
+  color: var(--primaryColor);
+
+  & svg {
+    width: 28px;
+    height: 28px;
+  }
+}
+
+.album-view--placeholder-title {
+  margin: 0;
+  font-size: 1.45rem;
+  font-weight: 700;
+  color: var(--textColor);
+}
+
+.album-view--placeholder-desc {
+  margin: 0;
+  font-size: 13px;
+  color: var(--textSecondary);
+}
+
+.album-view--primary {
+  margin-top: 10px;
+  height: 32px;
+  padding: 0 18px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--primaryColor);
+  color: #fff;
+  font-size: 13px;
+  cursor: pointer;
+
+  &:hover {
+    background: color-mix(in srgb, var(--primaryColor) 88%, black);
+  }
+}

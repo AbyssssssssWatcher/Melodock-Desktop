@@ -1,0 +1,1708 @@
+/**
+ * 刷歌模式（2:3 竖屏）的两页：页面一（封面 + 三行歌词）、页面二（全屏歌词）。
+ *
+ * 两页共用同一张画布、同一个根节点，靠根上的 `data-page` / `data-immersive`
+ * 切换 —— 所有过渡都是 CSS，没有逐帧 JS 动画。
+ *
+ * ## 坐标系：固定逻辑画布 640 × 960
+ *
+ * 页面里所有尺寸都写「图纸上的绝对像素」，由 `u()` 换算成 `cqw`（容器宽度的
+ * 百分比）。窗口被主进程锁成 2:3（见 `@main/shuffle-window`），所以**宽度决定
+ * 一切**：窗口 640 宽时 `u(24)` 就是 24px，窗口 960 宽时就是 36px —— 全页同比
+ * 放大，永远不空旷也不挤。
+ *
+ * 为什么不用响应式（百分比 / flex / vh）：
+ * 窗口比例虽然被 `setAspectRatio` 锁住了，但百分比高度只会跟着窗口变大，**字号
+ * 不会** —— 拉大窗口歌词区空旷一片，缩小窗口三行挤住、按钮互相打架。用户要的是
+ * 「手机 App」那种观感：任何尺寸都是同一张画面，只是整体放大缩小。那就只能有一张
+ * 固定画布。
+ *
+ * 为什么不用 `transform: scale()`：
+ * 1. 文字会按缩放前的分辨率光栅化，放大后发虚；
+ * 2. Electron 的 `-webkit-app-region: drag`（顶栏拖窗）落在变换层里行为不稳，
+ *    拖窗热区会和实际视觉错位。
+ *
+ * ## 配色
+ *
+ * 深色沉浸页，**不跟随主题**：浅色主题下也必须是深底白字。
+ * 强调色（圆形按钮 / 进度条 / 音量填充）跟随封面取色，由 TSX 写在根节点的
+ * `--shuffle-accent` / `--shuffle-accent-on` 上（见 `index.tsx` 的 accent effect），
+ * 这里的声明只是首帧兜底。
+ */
+
+@use "sass:math";
+
+/**
+ * 设计画布宽 640（= 1080p 屏下窗口的默认宽度，此时比例 1:1，像素值即设计值）。
+ * u(24) 在 640 宽窗口里就是 24px，在 960 宽窗口里是 36px。
+ */
+$canvas-width: 640;
+
+/**
+ * 图纸像素 → `cqw`。
+ *
+ * 用 `math.div` 而不是 `/`：sass 1.83 里斜杠除法已废弃，会打 warning。
+ *
+ * @param $px 640 画布上的像素值（可负，用于外溢）
+ * @returns 带 `cqw` 单位的长度
+ */
+@function u($px) {
+  @return math.div($px, $canvas-width) * 100cqw;
+}
+
+/**
+ * **带兜底的设计值**。
+ *
+ * 值仍然写成 CSS 变量 `--tune-<name>`，但现在已经**没有任何代码写入这些变量**
+ * （临时调参面板已随定稿删除）—— 所以 `t("meta-top", 534)` 恒等于
+ * `calc(534 / 640 * 100cqw)`，与 `u(534)` 完全等价。
+ *
+ * 保留变量形式是刻意的：将来如果再微调某个值，可以在不改样式表的前提下
+ * 用内联变量覆盖；同时也让「这个数曾经是调参项」有据可查。
+ *
+ * ```scss
+ * top: t("meta-top", 534);   // → calc(var(--tune-meta-top, 534) / 640 * 100cqw)
+ * ```
+ *
+ * 为什么用 `calc(数字 / 640 * 100cqw)` 而不是 Sass 直接算：
+ * 变量要到运行时才有值，Sass 只能把表达式原样吐出来，性能与 `u()` 完全一样
+ * （浏览器只需算一次长度，不触发重排以外的东西）。
+ *
+ * @param $name 变量名后缀（不含 `--tune-` 前缀）
+ * @param $fallback 画布 px 的设计值
+ */
+@function t($name, $fallback) {
+  @return calc(var(--tune-#{$name}, #{$fallback}) / #{$canvas-width} * 100cqw);
+}
+
+/**
+ * 同上，但**取负**：给「向外溢出」这类构造成 `bottom: u(-72)` 的位置用。
+ *
+ * @param $name 变量名后缀
+ * @param $fallback 画布 px 的正值（取负发生在 CSS 里）
+ */
+@function t-neg($name, $fallback) {
+  @return calc(var(--tune-#{$name}, #{$fallback}) * -1 / #{$canvas-width} * 100cqw);
+}
+
+.shuffle-view {
+  --shuffle-accent: #1ed760;
+  --shuffle-accent-on: #111114;
+  --shuffle-text: #ffffff;
+  --shuffle-text-dim: rgba(255, 255, 255, 0.45);
+  --shuffle-text-weak: rgba(255, 255, 255, 0.62);
+  --shuffle-surface: rgba(255, 255, 255, 0.14);
+
+  position: fixed;
+  inset: 0;
+  z-index: 1500;
+  overflow: hidden;
+  color: var(--shuffle-text);
+  background-color: #0a0a0c;
+  /* 这个页面没有可选中文本，选中高亮在深色底上很脏 */
+  user-select: none;
+
+  /**
+   * 建立**尺寸容器**：下面所有 `cqw` 都以这个元素的宽度为基准。
+   *
+   * 顺带是个别处的必要前提：`container-type: size` 会带来 `contain: layout`，
+   * 于是这个元素成为 `position: fixed` 后代的 containing block ——
+   * `.shuffle-view--menu-mask` / `.shuffle-view--volume-mask` 的
+   * `position: fixed; inset: 0` 从此相对**画布**而不是视口。
+   * 这不是 bug：画布就是整个刷歌页，遮罩正好覆盖满。
+   * （别顺手把它们改成 absolute：`contain: layout` 让两者等价，但 fixed 不依赖
+   * 祖先链上有没有 positioned 元素，更稳。）
+   */
+  container-type: size;
+
+  /**
+   * 画布坐标只在 `border-box` 下成立。
+   *
+   * 项目没有全局 reset（默认 `content-box`）：顶栏 `height: u(52)` 配
+   * `padding-top: u(14)`，里面正好放 38px 按钮 —— content-box 下总高会变成 66，
+   * 「顶栏 52」这条几何关系当场失效。所以在根上一次性改掉。
+   */
+  &,
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  /* 背景：当前封面的高度模糊版 */
+  .shuffle-view--backdrop {
+    position: absolute;
+    inset: 0;
+    background-position: center;
+    background-size: cover;
+    background-repeat: no-repeat;
+    /* 放大一点，否则 blur 会把边缘糊出透明缝隙（比例值与缩放无关，保留） */
+    transform: scale(1.25);
+    /* 模糊半径必须跟着画布缩放，否则拉大窗口时背景糊不透 */
+    filter: blur(t("backdrop-blur", 89)) saturate(1.15);
+    opacity: var(--tune-backdrop-opacity, 1);
+    pointer-events: none;
+    z-index: 0;
+    /* 页面二换了一套背景参数（模糊 / 亮度），过渡一下才不跳 */
+    transition: filter 320ms ease, opacity 320ms ease;
+  }
+
+  /* 暗色遮罩：保证白字在亮封面上也能读 */
+  .shuffle-view--scrim {
+    position: absolute;
+    inset: 0;
+    background-color: rgba(0, 0, 0, var(--tune-scrim-alpha, 0.07));
+    pointer-events: none;
+    z-index: 0;
+    /* 页面二背景继续压暗（全屏歌词要更干净的底） */
+    transition: background-color 320ms ease;
+  }
+}
+
+/**
+ * 页面二：背景单独一套参数。
+ *
+ * 用户原话「页面二给的参数太少了」—— 页面二是看歌词的场景，背景要更糊、
+ * 更亮或更暗都可能需要单独调，跟页面一（封面是主角）不能共用一个值。
+ * `brightness()` 只加在页面二，页面一保持原来的两段式 filter。
+ */
+[data-page="2"] .shuffle-view--backdrop {
+  filter: blur(t("p2-backdrop-blur", 106))
+    brightness(var(--tune-p2-backdrop-brightness, 1)) saturate(1.15);
+}
+
+[data-page="2"] .shuffle-view--scrim {
+  background-color: rgba(0, 0, 0, var(--tune-p2-scrim-alpha, 0.5));
+}
+
+/* ------------------------------------------------------------------ 顶栏 */
+
+.shuffle-view--topbar {
+  /**
+   * 绝对定位而不是排在文档流里：整页现在是「画布 + 绝对坐标」，
+   * 顶栏浮在封面羽化区之上（封面从 y=0 就开始化开，顶栏压着它是设计意图）。
+   */
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: u(52);
+  padding: u(14) u(18) 0;
+  /**
+   * 无边框窗口必须留一块可拖动区域，否则用户没法移动窗口。
+   * 只给顶栏（不给整页）：整页都能拖的话，下面的按钮点击会被吃掉。
+   */
+  -webkit-app-region: drag;
+  transition: opacity 200ms ease;
+}
+
+/* 页面二有自己的一条顶栏（`.shuffle-view--page2bar`），Home / Menu 让位 */
+[data-page="2"] .shuffle-view--topbar {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/**
+ * 拖窗已改成 JS 实现（见 `index.tsx` 的 `handleWindowDragStart`）。
+ *
+ * 根节点是 `position: fixed` + `container-type: size` 的子树，原生
+ * `-webkit-app-region: drag` 在里面命中失效（真实拖动窗口坐标 0 位移），
+ * 所以把顶栏上的 drag 关掉 —— 留着它只会在别的平台和 JS 拖窗抢鼠标。
+ * 事件照常冒泡到根节点，由根节点的 `onMouseDown` 统一处理。
+ */
+.shuffle-view .shuffle-topbar {
+  -webkit-app-region: no-drag;
+}
+
+/**
+ * 页面二的顶栏：只放「收起」。
+ *
+ * 缩略图不在这里 —— 它由 `.shuffle-view--stage` 形变而来。
+ * 顶栏本身是 drag 区（无边框窗口要留拖窗热区），按钮由
+ * `.shuffle-view--icon-btn` 的 `-webkit-app-region: no-drag` 抵消。
+ *
+ * ## 高度为什么是 116 而不是页面一的 52
+ *
+ * 收起的「视觉邻居」是左边的缩略图，不是页面一那颗 Home。缩略图占画布
+ * 46 ~ 110（`top: u(46)` + 64 高），中心 78；按钮 38 高，要让它中心也落在
+ * 78，顶部就得在 59。所以这里用「116 高 + padding-top 59」把按钮压到
+ * 缩略图中线，而不是沿用顶部那条 14px 的边距 —— 否则按钮会飘在缩略图
+ * 右上方（实测差 45px，一眼能看出没对齐）。
+ *
+ * ## ⚠️ 它必须是 `right: 0 + 固定宽度`，而且页面一必须 `no-drag`
+ *
+ * 两条都是踩出来的（用户实测「左上右上按钮点不动、双击还会最大化」）：
+ *
+ * 1. **`-webkit-app-region` 不受 `pointer-events: none` 约束。**
+ *    这层在页面一是 `opacity: 0; pointer-events: none`，但 app-region 照样
+ *    生效，而它的 `z-index: 4` 压过顶栏的 3 —— 于是整条 116 高的透明区域
+ *    变成了拖拽区，把顶栏两个按钮整个吞掉。点击落到拖拽区上，Windows 就会
+ *    按「拖动标题栏」处理（双击 = 最大化），按钮永远收不到 click。
+ * 2. **不能整宽。** 页面二时它是 drag 区，整宽会把左边的缩略图一起盖住
+ *    （缩略图 x 19~61，高度 31~74，正好在 116 高之内），点缩略图也收不起来。
+ *    所以只占右侧 `u(96)`，左边让出来。
+ */
+.shuffle-view--page2bar {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: u(96);
+  height: u(116);
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: u(59) u(18) 0;
+  z-index: 4;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 240ms ease;
+  /* 页面一：绝不参与拖拽判定，否则盖死顶栏按钮（见上面的注释 1） */
+  -webkit-app-region: no-drag;
+}
+
+[data-page="2"] .shuffle-view--page2bar {
+  opacity: 1;
+  pointer-events: auto;
+  -webkit-app-region: drag;
+}
+
+.shuffle-view--icon-btn {
+  -webkit-app-region: no-drag;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: u(38);
+  height: u(38);
+  padding: 0;
+  border: none;
+  border-radius: u(12);
+  background: var(--shuffle-surface);
+  color: var(--shuffle-text);
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.26);
+  }
+
+  &:active {
+    background: rgba(255, 255, 255, 0.34);
+  }
+}
+
+/* ------------------------------------------------------------------ 菜单 */
+
+/**
+ * ## 为什么菜单与遮罩**不在顶栏里**
+ *
+ * 最初它们挂在 `.shuffle-view--menu-anchor`（顶栏内的相对定位盒）里，
+ * 而顶栏是 `z-index: 3` —— 于是遮罩的 `z-index: 40` 被**夹在顶栏的层叠上下文**中，
+ * 整组的天花板只有 3。画布上所有 `z-index >= 3` 且 DOM 在后的层
+ * （`.shuffle-view--lyrics` / `--actions` / `--lyric-scroll`）全都盖在遮罩上：
+ * 用户点空白处关不掉菜单，反而点进歌词把页面切到页面二
+ * （实测 `document.elementsFromPoint(200,400)` 是 `lyric → lyrics → menu-mask`）。
+ *
+ * 所以两者都提到 `.shuffle-view` 的**直接子元素**：z-index 直接在根的上下文里竞争。
+ *
+ * 为什么不提顶栏的 z-index：页面二时顶栏是 `opacity: 0; pointer-events: none`，
+ * 但 `-webkit-app-region` 不受 `pointer-events` 约束（见 `--page2bar` 的注释），
+ * 提上去等于造一块「看不见却吞点击」的热区。
+ *
+ * ⚠️ 位置是与顶栏按钮**算好的固定值**，不是跟着按钮走的：
+ * 顶栏 `padding: 14` + 按钮 38 + 间隙 8 = 菜单顶 60；右边距与按钮一致 18。
+ * 改顶栏的内边距或按钮尺寸要同步这里。
+ */
+.shuffle-view--menu-mask {
+  /* fixed 的 containing block 是 `.shuffle-view`（container-type: size），见根节点注释 */
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: transparent;
+  /* 遮罩盖住整页：绝不能是可拖拽区，否则点空白处会变成「拖动窗口」 */
+  -webkit-app-region: no-drag;
+}
+
+.shuffle-view--menu {
+  position: absolute;
+  top: u(60);
+  /**
+   * 菜单右沿对齐「菜单」按钮的右沿。
+   *
+   * 三颗按钮从右往左是 最小化 / 返回主页 / 菜单，每颗 36 宽、间距 8、右边距 18：
+   * 最小化 586~622、返回主页 542~578、菜单 498~534。
+   * 所以 right = 640 − 534 = **106**。
+   * （旧值 18 是顶栏只有两颗按钮时的右边距，会让菜单从最小化按钮下面弹出来。）
+   */
+  right: u(106);
+  z-index: 41;
+  display: flex;
+  flex-direction: column;
+  width: u(212);
+  padding: u(6);
+  border-radius: u(12);
+  background: rgba(28, 28, 32, 0.96);
+  box-shadow: 0 u(12) u(32) rgba(0, 0, 0, 0.45);
+  -webkit-app-region: no-drag;
+  /**
+   * 菜单自己**是唯一的滚动容器**（高度上限 = 画布 960 − 顶部 60 − 底部留白）。
+   *
+   * 为什么不让里面的场景列表单独滚：真机报障「滚轮没滚动菜单、反而切歌」时，
+   * 场景列表虽然可滚，但鼠标停在模式区 / 标题上就什么都不会滚 —— 用户看到的是
+   * 「菜单滚不动」。整块可滚之后，鼠标在菜单任何位置滚都能滚到后面的场景。
+   *
+   * `overscroll-behavior: contain`：滚到底不把滚轮继续传给后面的页面（不然到底
+   * 之后每滚一格都会切一首歌）。
+   */
+  max-height: u(620);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+
+  &::-webkit-scrollbar {
+    width: u(6);
+  }
+
+  &::-webkit-scrollbar-thumb {
+    border-radius: u(3);
+    background: rgba(255, 255, 255, 0.2);
+  }
+
+  /**
+   * ⚠️ 子项禁止收缩（`flex: 0 0 auto`）。
+   *
+   * 纵向 flex 容器的子项默认 `flex-shrink: 1`：加了 `max-height` 之后它们会被
+   * **压扁成很矮的按钮**，而不是溢出后可滚 —— 看起来像「滚不动」。
+   */
+  > * {
+    flex: 0 0 auto;
+  }
+
+  button {
+    -webkit-app-region: no-drag;
+    padding: u(9) u(12);
+    border: none;
+    border-radius: u(8);
+    background: transparent;
+    color: var(--shuffle-text);
+    font-size: u(13);
+    text-align: left;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    &:disabled {
+      color: var(--shuffle-text-dim);
+      cursor: default;
+    }
+  }
+}
+
+/* 分组小标题（「刷歌模式」） */
+.shuffle-view--menu-caption {
+  padding: u(6) u(12) u(4);
+  font-size: u(11);
+  color: var(--shuffle-text-dim);
+}
+
+/**
+ * 档位项：只剩一行「模式名 + 勾」。
+ *
+ * 原来第二行是配比说明（`hint`），用户要求去掉说明文字只留模式名 ——
+ * 所以这里不再用纵向 flex，内边距也收紧一档，避免两行布局留下的空白。
+ */
+.shuffle-view--menu-mode {
+  padding: u(8) u(12);
+
+  &[data-active="true"] {
+    background: rgba(255, 255, 255, 0.1);
+  }
+}
+
+.shuffle-view--menu-mode-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: u(8);
+  font-size: u(13);
+  line-height: 1.2;
+  color: var(--shuffle-text);
+
+  svg {
+    /* 勾只在选中项出现（不进文案），尺寸由 CSS 给（TSX 不传 size，见文件头） */
+    width: u(14);
+    height: u(14);
+    color: var(--shuffle-accent);
+  }
+}
+
+.shuffle-view--menu-divider {
+  /* 发丝线也用 u()：整页是等比缩放的画布，1px 在大窗口里会「越看越细」 */
+  height: u(1.5);
+  margin: u(6) u(8);
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/**
+ * 菜单里的说明文字（场景来源 / 「该平台无模式」等）。
+ *
+ * 与 `.shuffle-view--menu-caption` 的区别：标题是「分组名」，本类是可换行的
+ * 解释性小字，颜色更淡、行高更松，**不参与点击**（`pointer-events: none`
+ * 防止它挡住按钮的 hover 判定）。
+ */
+.shuffle-view--menu-note {
+  padding: 0 u(12) u(4);
+  font-size: u(10.5);
+  line-height: 1.5;
+  color: var(--shuffle-text-dim);
+  pointer-events: none;
+}
+
+/**
+ * 场景列表容器：数量可能很多（网易云 42 个静态场景），限制高度并滚动。
+ *
+ * `max-height` 用画布单位（`u()`）而不是 `vh`：整页是 640×960 的等比画布，
+ * 用视口单位会在不同窗口尺寸下与菜单本身的比例脱节。
+ */
+.shuffle-view--menu-scenes {
+  display: flex;
+  flex-direction: column;
+  /**
+   * ⚠️ 这里**不再自己滚**：滚动统一交给 `.shuffle-view--menu`（见上方注释）。
+   * 两层嵌套滚动条在鼠标滚轮下会互相抢事件，反而更难滚到想要的场景。
+   *
+   * 旧实现是 `max-height: u(240); overflow-y: auto`，保留这段注释是为了说明
+   * 「为什么看起来少了一个滚动容器的样式」不是漏写。
+   */
+}
+
+/** 场景项比模式项矮一档：数量多，容易被撑成一张长表 */
+.shuffle-view--menu-scene {
+  padding: u(6) u(12);
+}
+
+/**
+ * 菜单里的开关行：左「滚轮切歌」、右一个 iOS 风格开关。
+ *
+ * 整行可点（不是只有开关本体可点）：22 画布高的开关在鼠标下不算小，
+ * 但「点文字也能切」符合菜单项的直觉，也省一次瞄。
+ * 点完菜单**不关**（见 TSX）—— 用户要立刻看到开关变色。
+ *
+ * 尺寸按 iOS 的 51×31 等比缩到画布：40×22，圆点 18、内边距 2。
+ */
+.shuffle-view--menu-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: u(10);
+}
+
+.shuffle-view--menu-switch-track {
+  position: relative;
+  flex: 0 0 auto;
+  width: u(40);
+  height: u(22);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  transition: background-color 180ms ease;
+}
+
+.shuffle-view--menu-switch-dot {
+  position: absolute;
+  top: u(2);
+  left: u(2);
+  width: u(18);
+  height: u(18);
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 u(1) u(3) rgba(0, 0, 0, 0.35);
+  transform: translateX(0);
+  transition: transform 180ms ease;
+}
+
+.shuffle-view--menu-switch[data-on="true"] {
+  .shuffle-view--menu-switch-track {
+    background: var(--shuffle-accent);
+  }
+
+  .shuffle-view--menu-switch-dot {
+    /* 40 - 2 - 18 - 2 = 18：正好贴到右内边距 */
+    transform: translateX(u(18));
+  }
+}
+
+/* -------------------------------------------------------------- 封面 + 歌名 */
+
+/* 封面区：画布 y = 0 ~ 540 */
+.shuffle-view--stage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  /**
+   * 用 `width: 100%` 而不是 `right: 0`：页面二要把它收成 64×64 的缩略图，
+   * 而 `transition` 不支持 `right: 0 → auto` 的插值（`right` 和 `width`
+   * 只能选一个做过渡的起点/终点，宽度用 width 才能插）。
+   */
+  width: 100%;
+  height: u(540);
+  z-index: 2;
+  /**
+   * 页面一 ↔ 页面二的形变：整块封面「扑」到左上角，尺寸 + 圆角同时收。
+   * 缓动是重素材的 ease-out 曲线（起步快、落点稳），曲线与窗口变形动画一致。
+   */
+  transition:
+    top 420ms cubic-bezier(0.32, 0.72, 0, 1),
+    left 420ms cubic-bezier(0.32, 0.72, 0, 1),
+    width 420ms cubic-bezier(0.32, 0.72, 0, 1),
+    height 420ms cubic-bezier(0.32, 0.72, 0, 1),
+    border-radius 420ms cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 240ms ease;
+  /* ⚠️ 不要加 `overflow: hidden`：光晕层要靠溢出部分「化」到歌词区去 */
+}
+
+/**
+ * 页面二缩略图的中线（画布 y）。
+ *
+ * 页面二的「收起」按钮高 38、`padding-top: 59`，中心正好 78；
+ * 缩略图的顶边因此必须随尺寸变：`top = 78 - 缩略图高 / 2`，
+ * 否则调大缩略图后它和按钮的中线会错开（一眼能看出来）。
+ */
+$thumb-center-y: 78;
+
+/* 页面二：缩略图。左边距 28 固定，顶边由「与收起按钮同心」推出来 */
+[data-page="2"] .shuffle-view--stage {
+  top: calc((#{$thumb-center-y} - var(--tune-thumb-size, 104) / 2) / #{$canvas-width} * 100cqw);
+  left: u(28);
+  width: t("thumb-size", 104);
+  height: t("thumb-size", 104);
+  border-radius: u(10);
+  cursor: pointer;
+  /**
+   * 只有页面二能裁：缩略图必须是圆角矩形。
+   * 页面一裁掉的话光晕就没了（见上面的警告）。
+   */
+  overflow: hidden;
+
+  .shuffle-view--cover {
+    /**
+     * 缩略图上不要羽化：mask 的 18% 在 64px 高上只有 11px，
+     * 上下两截糊在一起，整张图会变成一团。
+     */
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
+  .shuffle-view--cover-glow {
+    /* 缩略图没有「化到背景」的需求，光晕只会把圆角糊掉 */
+    opacity: 0;
+  }
+}
+
+/**
+ * 封面下半区的暗化层。
+ *
+ * 为什么需要：封面底部羽化区（画布 443~540）和光晕溢出（到 612）会把
+ * 歌词第一行（562）包在「封面色」里，0.45 白压在浅色封面上等于没有字。
+ * 这层只压暗封面下半截，不碰上半部分，所以封面的观感不受影响。
+ *
+ * 为什么用 `top: u(470)` 而不是从封面底部才开始：渐变需要有过渡距离，
+ * 从 540 才开始的话封面底边会出现一道硬边。
+ */
+.shuffle-view--shade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: t("shade-top", 537);
+  bottom: 0;
+  z-index: 2; /* 与 stage 同层，DOM 在后 = 盖在它上面 */
+  /**
+   * 三个落点（0 / 中段 / 强段 / 100%）与三个不透明度都是可调参数：
+   * 用户反馈「下半边一片黑」，最可能就是这两个落点太靠上、强段压得太重。
+   */
+  background: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0) 0%,
+    rgba(0, 0, 0, var(--tune-shade-mid-alpha, 0.48)) t("shade-mid-at", 135),
+    /* 到画布 570 附近：歌词第一行处约 4 成黑 */
+    rgba(0, 0, 0, var(--tune-shade-strong-alpha, 0.68)) t("shade-strong-at", 306),
+    /* 到画布 650 附近：第二行（当前句）处够暗 */
+    rgba(0, 0, 0, var(--tune-shade-bottom-alpha, 0.7)) 100%
+  );
+  pointer-events: none;
+  /**
+   * 页面二要收起（全屏歌词衬在整块封面上会脏）。
+   * `background` 不能插值（渐变和纯色之间没有中间态），退化成瞬切 ——
+   * 但同一时刻封面在缩成缩略图，这一下看不出来。
+   */
+  transition: opacity 240ms ease;
+}
+
+[data-page="2"] .shuffle-view--shade {
+  opacity: 0;
+}
+
+/**
+ * 光晕层：同一张封面，模糊 + 向四周溢出。
+ *
+ * 负责用户要的「超出封面原本边缘的部分也要有被羽化模糊的效果」：
+ * 实图层（`.shuffle-view--cover`）再宽也是被裁在 540 高的框里，
+ * 边缘之外只有这层能提供颜色。
+ */
+.shuffle-view--cover-glow {
+  position: absolute;
+  /* 顶部贴 0：用户要求「上边的羽化边缘顶着页面顶部边缘」 */
+  top: 0;
+  /* 左右各溢出一点，模糊后左右也不会突然断出一条硬边 */
+  left: u(-24);
+  right: u(-24);
+  /* 底部大幅溢出（默认到 612）：这一截会和歌词区叠在一起，做「封面下边缘晕开」 */
+  bottom: t-neg("glow-bottom", 141);
+  /**
+   * `center top` 而不是 `center center`：
+   * 底部溢出区要取**图片顶部那一带的色**（贴顶的那条边），
+   * 居中定位会让溢出区取到图片正中间的色，和封面边缘颜色对不上。
+   */
+  background-position: center top;
+  background-size: cover;
+  background-repeat: no-repeat;
+  /* 模糊半径要够大才会「化开」成一团色，而不是看得见一张虚掉的图 */
+  filter: blur(t("glow-blur", 56)) saturate(var(--tune-glow-saturate, 1.35));
+  opacity: var(--tune-glow-opacity, 0.56);
+  /* 上沿从 0 就实（贴顶），下沿渐隐，接到歌词区 */
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 72%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 72%, transparent 100%);
+  pointer-events: none;
+  z-index: 1;
+  /* 收成缩略图时淡出（页面二覆盖成 0） */
+  transition: opacity 240ms ease;
+}
+
+.shuffle-view--cover {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 2;
+  /* 页面二会关掉 mask；mask 不能插值，靠 `opacity` 的过渡把这一下盖过去 */
+  transition: opacity 240ms ease;
+  /**
+   * 上下边缘羽化到背景。
+   *
+   * 默认 14% / 58%：用户要求羽化更宽，且「上边羽化顶着页面顶部」—— 0% 就开始化，
+   * y=0 处完全是光晕层在给色，到 76px（14%）才过渡成实图。
+   *
+   * 中间 14% ~ 58%（76 ~ 313px）是全实区。两端用 1 / 0.02 的档位，
+   * 让上半截是「硬一点」的过渡、下半截更快化开。
+   *
+   * 四个档位（起点 / 终点 / 两端的半透明强度）都是可调参数：
+   * 用户说的「封面上下两边的羽化过渡程度」就是这一组。
+   */
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(0, 0, 0, var(--tune-cover-fade-soft, 1)) 7%,
+    #000 calc(var(--tune-cover-fade-in, 22) * 1%),
+    #000 calc(var(--tune-cover-fade-out, 58) * 1%),
+    rgba(0, 0, 0, var(--tune-cover-fade-soft2, 0.02)) 94%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(0, 0, 0, var(--tune-cover-fade-soft, 1)) 7%,
+    #000 calc(var(--tune-cover-fade-in, 22) * 1%),
+    #000 calc(var(--tune-cover-fade-out, 58) * 1%),
+    rgba(0, 0, 0, var(--tune-cover-fade-soft2, 0.02)) 94%,
+    transparent 100%
+  );
+}
+
+/* 没有封面时的兜底：渐变块 + 音符，不能留一块纯黑 */
+.shuffle-view--cover-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 255, 255, 0.28);
+  background: linear-gradient(160deg, #2a2a30 0%, #14141a 100%);
+
+  svg {
+    width: u(56);
+    height: u(56);
+  }
+}
+
+/**
+ * 歌名 / 歌手（页面一压在封面左下角）。
+ *
+ * **是 `.shuffle-view` 的直接子元素**，不在 `.shuffle-view--stage` 里 ——
+ * 页面二 stage 会缩成 64×64 且裁掉溢出，歌名留在里面会被裁没。
+ *
+ * ## 为什么用 `top` 而不是原来的 `bottom: 96`
+ *
+ * 页面二要把这块搬到缩略图右侧（`top` 定位），而 `bottom: 516px → auto`
+ * 不可插值，过渡会瞬移。改成两端都用 `top`，只过渡 top / left / right。
+ *
+ * 代价是「底边不再由 bottom 钉住，而由内容高度决定」，所以 top 必须校准：
+ * 实测页面一 meta 高 = 标题 36（30px × 1.2）+ 间距 6 + 歌手约 18.3 ≈ 60.3，
+ * 444（实图区下沿，见 `.shuffle-view--cover` 的 mask 注释）− 60.3 ≈ **384**。
+ * ⚠️ 没有歌手的歌 meta 会矮一行，标题会比原来贴得高一点（原方案靠 bottom 钉底）；
+ * 这是「可插值」换来的，且无歌手本身少见。
+ */
+.shuffle-view--meta {
+  position: absolute;
+  left: t("meta-left", 30);
+  right: t("meta-left", 30);
+  top: t("meta-top", 534);
+  /* 3：在 shade（z-index 2）之上，否则歌名会被自己的暗化层压暗 */
+  z-index: 3;
+  pointer-events: none;
+  transition:
+    left 420ms cubic-bezier(0.32, 0.72, 0, 1),
+    top 420ms cubic-bezier(0.32, 0.72, 0, 1),
+    right 420ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/**
+ * 页面二：缩略图右侧，右上角给「收起」让位。
+ *
+ * 左边距 = 28（缩略图左边距）+ 缩略图宽 + 12（间隙）—— 缩略图尺寸是可调参数，
+ * 所以这里必须跟着算，写死 `u(104)` 的话调大缩略图会和歌名叠在一起。
+ */
+[data-page="2"] .shuffle-view--meta {
+  left: calc((28 + 12 + var(--tune-thumb-size, 104)) / #{$canvas-width} * 100cqw);
+  right: u(70);
+  top: u(56);
+}
+
+.shuffle-view--title {
+  margin: 0;
+  font-size: t("title-size", 42);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: u(0.2);
+  /* 封面偏亮时靠投影保住可读性 */
+  text-shadow: 0 u(2) u(12) rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  /* 跟 meta 一起缩到缩略图右侧的字号（17），不单独跳一下 */
+  transition: font-size 320ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+[data-page="2"] .shuffle-view--title {
+  font-size: t("p2-title-size", 31);
+}
+
+.shuffle-view--artist {
+  margin: u(6) 0 0;
+  font-size: t("artist-size", 17);
+  color: var(--shuffle-text-weak);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  /**
+   * 0.62 白压在浅色封面上本来就弱，而它（画布 ~420）在 shade 的起点（470）以上，
+   * 靠不到那层暗化 —— 补一条和歌名同源的投影兜住可读性。
+   */
+  text-shadow: 0 u(1) u(8) rgba(0, 0, 0, 0.5);
+  transition: font-size 320ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+[data-page="2"] .shuffle-view--artist {
+  font-size: t("p2-artist-size", 20);
+}
+
+/* ------------------------------------------------------------------ 歌词 */
+
+/* 歌词区：画布 y = 562 ~ 670（三行 22 + 10 + 44 + 10 + 22 = 108） */
+.shuffle-view--lyrics {
+  position: absolute;
+  top: t("lyric-top", 620);
+  left: u(32);
+  right: u(32);
+  /**
+   * 3：要盖住封面溢出的光晕（光晕层在 `.shuffle-view--stage` 里，那层 z-index 是 2）。
+   * 这里背景是透明的，所以光晕会从字后面透出来 —— 正是「封面下边缘晕开」的效果。
+   */
+  z-index: 3;
+  text-align: left;
+  /**
+   * 现在要接点击（点进页面二），所以从 `none` 改成 `auto`。
+   * 这三行本身没有按钮，命中的只有打开全屏歌词这一个动作，不会误触别的。
+   */
+  pointer-events: auto;
+  cursor: pointer;
+  transition: opacity 220ms ease, transform 260ms ease;
+}
+
+/* 页面二：三行窗口让位给全屏列表，向上淡出（不留在原地当背景） */
+[data-page="2"] .shuffle-view--lyrics {
+  opacity: 0;
+  transform: translateY(u(-8));
+  pointer-events: none;
+}
+
+.shuffle-view--lyric-window {
+  display: flex;
+  flex-direction: column;
+  gap: u(10);
+  width: 100%;
+  min-width: 0;
+  /**
+   * 整块高度恒定 = 22（上一句）+ 10 + 48（当前行两行）+ 10 + 22（下一句）= 112。
+   * 三个 `height` 与这里的 `gap` 是**一套**数值，改任何一个都要同步另外两个，
+   * 否则切行时这块会忽高忽低、页面跟着跳。
+   *
+   * 三行高度仍然是定值（当前句两行 = `lyric-active-line-height` × 2），只是
+   * **当前句的行距现在可以单独调**：字号调大时行距跟着抬，折行的两行字不再叠住，
+   * 而上下两句的预览行高不受影响（见 `.shuffle-view--lyric` 的注释）。
+   *
+   * `flex-shrink: 0` 是历史保险：以前父级是 `flex: 1 + min-height: 0`，
+   * 矮窗时这块会被压扁。现在父级不再是 flex、高度也全部是画布定值，压不动了；
+   * 留着它是因为「定高只有在没人压缩时才真的定住」，将来有人给父级加 flex 也不会踩坑。
+   *
+   * 切行时整块重挂载（组件上用 `key={下标}` 触发），靠下面这条动画做淡入。
+   * 只动 `opacity`、200ms：不动位置 —— 位移会让视线每次都要重新找一遍当前句。
+   * 也不做 `transition`（内容换掉时 transition 根本没有起点值）。
+   */
+  flex-shrink: 0;
+  animation: shuffle-lyric-fade 200ms ease;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@keyframes shuffle-lyric-fade {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+/**
+ * 歌词行。**上 / 下两行一行到底，当前行最多两行**，且两者的高度都写死。
+ *
+ * 为什么当前行要允许两行：中行是用户唯一在读的内容，长句截断等于没有歌词。
+ * 为什么上 / 下仍是单行：它们是「上一句 / 下一句」的预览，折行会把注意力从中间抢走，
+ * 也会让三行块的视觉重心随句子长短漂移。
+ *
+ * ⚠️ **三行的 `height` 必须固定**（22 / 48 / 22，中行 = 当前句行距 24 × 2），理由有两条：
+ * 1. 用内容撑高的话，长句换行会把整块顶高、下面所有元素跟着位移，表现就是
+ *    「每次切行整页跳一下」；
+ * 2. 中行的高度必须**预先**是两行 —— 等它真的折行时才变高，那一刻页面就会跳。
+ *    `-webkit-line-clamp: 2` 只负责「多于两行时省略」，高度由 `height` 兜住。
+ *
+ * ## 为什么行距要拆成两个参数
+ *
+ * 用户原话：「当前歌词如果字体调大了，就会被上边那行歌词遮住」「自动换行之后，
+ * 这两行字会挤在一起，互相遮住」。根因是三行共用一个 `lyric-line-height` ——
+ * 字号涨到 34 时行距还是 22，同一个 `<p>` 里的两行字必然重叠。
+ *
+ * 所以：
+ * - `lyric-line-height` 只管**上下两句**（行高 + 块高，单行预览要紧凑）；
+ * - `lyric-active-line-height` 只管**当前句**的 `line-height`；
+ * - `lyric-active-height` 是当前句的块高，固定两行的位置（面板里跟行距联动）。
+ */
+.shuffle-view--lyric {
+  margin: 0;
+  height: t("lyric-line-height", 37);
+  line-height: t("lyric-line-height", 37);
+  font-size: t("lyric-size", 20);
+  color: var(--shuffle-text-dim);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+
+  &[data-active="true"] {
+    height: t("lyric-active-height", 76);
+    /**
+     * 当前句独立行距：块高 = 行距 × 2（面板里拖行距 / 字号时自动维持这个关系）。
+     * 行距比块高一半小时，第二行会被块裁掉 —— 面板的下限逻辑负责不让它发生。
+     */
+    line-height: t("lyric-active-line-height", 38);
+    font-size: t("lyric-active-size", 27);
+    font-weight: 600;
+    color: var(--shuffle-text);
+    /* 允许折行（父级这里是 `nowrap` 的那套规则要显式放开） */
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+}
+
+/* ------------------------------------------------------- 切歌：整页上滑 */
+
+/**
+ * 页面一内容层的滑动容器。
+ *
+ * 用户原话：「切歌到下一首时，当前整个页面（不包含底部的播放控件和各类按钮）
+ * 向上滑动，下一首歌的整个页面紧贴着当前页面的底部出现」。
+ *
+ * 所以这一层只包**页面一的内容**（封面 / 暗化 / 歌名 / 三行歌词）：
+ * 功能行、播控竖列、进度条、顶栏都是它的兄弟节点，不参与滑动。
+ * 页面二也不套这一层（歌词列表有自己的滚动，硬套会打架）。
+ *
+ * 结构是「实时层 + 离场层」两份数据、同一个 `PageContent` 组件 —— 不 clone DOM，
+ * 两层的字体、羽化、光晕因此完全一致。
+ */
+.shuffle-view--page-slide {
+  position: absolute;
+  inset: 0;
+  /* 滑出画布的部分直接裁掉，避免在边缘露出一条旧封面 */
+  overflow: hidden;
+}
+
+.shuffle-view--page-live {
+  position: absolute;
+  inset: 0;
+}
+
+/**
+ * 离场层：正在离开的那一帧。
+ *
+ * `z-index: 2` 压住实时层（实时层是 auto）；`pointer-events: none` 让点击 /
+ * 滚轮穿透到实时层。
+ *
+ * ⚠️ 必须再加 `* { pointer-events: none }`：`.shuffle-view--lyrics` 自己写了
+ * `pointer-events: auto`，父级的 none 拦不住它 —— 不补这一条，动画期间点到
+ * 旧歌词会切页面二。
+ */
+.shuffle-view--page-out {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+
+  &,
+  * {
+    pointer-events: none;
+  }
+}
+
+@keyframes shuffle-page-in {
+  from {
+    transform: translateY(100%);
+  }
+
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes shuffle-page-out {
+  from {
+    transform: translateY(0);
+  }
+
+  to {
+    transform: translateY(-100%);
+  }
+}
+
+/**
+ * 只在切歌那一帧挂动画（`data-animating` 由 TSX 控制，450ms 后清掉离场层）。
+ *
+ * `both` 让两层的终点状态保持住：实时层停在 0，离场层停在 -100%，
+ * 直到离场层被移除都不会闪回原位。
+ */
+[data-animating="true"] .shuffle-view--page-live {
+  animation: shuffle-page-in 440ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+[data-animating="true"] .shuffle-view--page-out {
+  animation: shuffle-page-out 440ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-animating="true"] .shuffle-view--page-live,
+  [data-animating="true"] .shuffle-view--page-out {
+    animation: none;
+  }
+}
+
+/* ------------------------------------------------------- 页面二：全屏歌词 */
+
+/**
+ * 全屏歌词列表（页面二）。
+ *
+ * 页面一里它**依然占着布局**（只把 opacity / pointer-events 关掉）：
+ * 用 `display: none` 的话再打开要重新布局，自动滚动的 `clientHeight`
+ * 也会在过渡第一帧拿到 0，当前句会先弹到顶部再滑下来。
+ */
+.shuffle-view--lyric-scroll {
+  position: absolute;
+  top: u(140);
+  bottom: u(96);
+  left: u(36);
+  right: u(36);
+  z-index: 3;
+  overflow-y: auto;
+  overflow-x: hidden;
+  /**
+   * 上下 padding **由 JS 动态写内联样式**（`lyric2-anchor` 要多少、末行补多少），
+   * 所以这里必须是 0 —— 原来的 `u(40) 0` 会和内联值叠加，锚点算出来的位置
+   * 会整体往下偏 40 画布 px。
+   *
+   * 左右也保持 0：容器的 left / right 已经给了边距。
+   */
+  padding: 0;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(u(12));
+  transition: opacity 260ms ease,
+    transform 320ms cubic-bezier(0.32, 0.72, 0, 1);
+
+  /**
+   * 上下边缘渐隐：文字靠近上下边界时淡出，而不是被容器硬切一刀。
+   *
+   * `t()` 返回的是 `calc(...)`，直接拼进另一个 `calc(100% - …)` 在 Sass 里
+   * 容易打不通，所以先落到两个局部变量上再取用。
+   */
+  --p2-fade-top: #{t("lyric2-fade-top", 131)};
+  --p2-fade-bottom: #{t("lyric2-fade-bottom", 184)};
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 var(--p2-fade-top),
+    #000 calc(100% - var(--p2-fade-bottom)),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 var(--p2-fade-top),
+    #000 calc(100% - var(--p2-fade-bottom)),
+    transparent 100%
+  );
+
+  /* 滚动条一律隐藏：竖屏窄，一条滚动条会顶掉右边距 */
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+[data-page="2"] .shuffle-view--lyric-scroll {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+/**
+ * 页面二上下边缘的「半透明模糊」覆盖层。
+ *
+ * 用户要的不只是「字变淡」，而是边缘像被毛玻璃糊住。`backdrop-filter: blur()`
+ * 作用在它背后的歌词上，再配一条同方向的渐变 mask，模糊程度从边缘往中间衰减，
+ * 和上面 `.shuffle-view--lyric-scroll` 的渐隐叠在一起。
+ *
+ * 位置与滚动容器对齐（top 140 / bottom 96 / left 36 / right 36）；
+ * 页面一里 `opacity: 0` 且 `pointer-events: none`，不参与命中与拖拽判定。
+ */
+.shuffle-view--lyric-edge {
+  position: absolute;
+  left: u(36);
+  right: u(36);
+  height: t("lyric2-fade-top", 131);
+  z-index: 4;
+  pointer-events: none;
+  opacity: 0;
+  -webkit-backdrop-filter: blur(t("lyric2-edge-blur", 12));
+  backdrop-filter: blur(t("lyric2-edge-blur", 12));
+  transition: opacity 260ms ease;
+
+  &[data-edge="top"] {
+    top: u(140);
+    -webkit-mask-image: linear-gradient(to bottom, #000, transparent);
+    mask-image: linear-gradient(to bottom, #000, transparent);
+  }
+
+  &[data-edge="bottom"] {
+    bottom: u(96);
+    height: t("lyric2-fade-bottom", 184);
+    -webkit-mask-image: linear-gradient(to top, #000, transparent);
+    mask-image: linear-gradient(to top, #000, transparent);
+  }
+}
+
+[data-page="2"] .shuffle-view--lyric-edge {
+  opacity: 1;
+}
+
+/**
+ * 全屏歌词的一行。
+ *
+ * 非当前行用小字 + 低透明度，当前行放大加粗变白 —— 和页面一的三行窗口
+ * 同一套视觉语言，只是这里整页都在。`transition` 让当前行切换是「生长」
+ * 而不是「跳变」。
+ *
+ * 每行留白与行高倍数都做成了参数：行高倍数直接吃倍率（不过 `t()`，
+ * 它本来就和画布缩放无关）。
+ */
+.shuffle-view--lyric-line {
+  margin: 0;
+  padding: t("lyric2-line-padding", 17) 0;
+  font-size: t("lyric2-size", 22);
+  line-height: var(--tune-lyric2-line-height, 2.1);
+  color: rgba(255, 255, 255, 0.38);
+  cursor: pointer;
+  transition: color 200ms ease, font-size 200ms ease;
+  word-break: break-word;
+
+  &[data-active="true"] {
+    font-size: t("lyric2-active-size", 34);
+    font-weight: 700;
+    color: #ffffff;
+  }
+
+  &:hover {
+    color: rgba(255, 255, 255, 0.72);
+  }
+}
+
+/* ------------------------------------------------------------- 功能按钮行 */
+
+/**
+ * 画布 y = 828 ~ 864（高 36，中心 846）。
+ *
+ * 846 这个中心是**算出来的**：播控竖列从 bottom 24 往上堆
+ * 播放 56 + 12 + 下一首 44 + 12 + 上一首 44，所以「下一首」占 824 ~ 868、
+ * 中心 846。功能行与它在同一水平线上，视觉上才是一行而不是错位两层。
+ * 改任何一边的 bottom / 高度都要同步另一边。
+ *
+ * ## 为什么是固定列宽的 grid（用户反馈「位置会跟着数字漂」）
+ *
+ * 原来是 `flex + gap: u(4)`，宽度由内容撑开 —— 喜欢按钮带「收藏数」、
+ * 评论按钮带「评论数」，文案一变（不同平台、不同歌）整行就往右推，
+ * 后面所有按钮跟着移动。同一页上「下一首」按钮是钉死的，一对比就很明显。
+ *
+ * 改成 5 列**固定宽度**：每颗图标永远落在自己槽位的左沿 + 18（见下方各行），
+ * 与文案长短、有没有数字完全无关。
+ * `justify-items: start` 让图标靠左沿排，与封面 / 进度条左对齐（都是 x = 32）。
+ *
+ * 槽位 82 + 间距 10 → 相邻图标中心相距 92，比原来的 u(40)（36 + 4）宽了一倍多。
+ * 槽位宽度不是随手给的：36（按钮）+ 2（间距）+ 44（数字上限）= 82，
+ * 再小的话「1100w+」这类文案会被切碎（72 时 `700w+` 只剩 `700…`，78 时 `1100w+` 还是差一点）。
+ */
+.shuffle-view--actions {
+  position: absolute;
+  left: u(32);
+  bottom: u(96);
+  z-index: 3;
+  display: grid;
+  /* 6 个槽位：喜欢 / 不喜欢 / 评论 / 播放队列 / 音量 / 更多（更多由 more-menu 自己定位） */
+  grid-template-columns: repeat(6, u(82));
+  column-gap: u(10);
+  align-items: center;
+  /* 图标靠槽位左沿：这样「有没有数字」不会改变图标的水平位置 */
+  justify-items: start;
+  height: u(36);
+  transition: opacity 240ms ease;
+}
+
+/**
+ * 喜欢：图标 + 数字（数字在右边）。
+ *
+ * grid 子项默认 `stretch` 会被拉成 72 宽，这里 `start` 让它收缩到内容宽。
+ * `max-width: 100%` + `overflow: hidden` 是最后一道保险：文案再长也只在这一格内省略，
+ * 绝不把整行撑开（用户要的「位置固定」就是这个意思）。
+ *
+ * 36（按钮）+ 2（间距）+ 44（数字上限）= 82，正好一个槽位。
+ */
+.shuffle-view--like {
+  display: flex;
+  align-items: center;
+  justify-self: start;
+  gap: u(2);
+  max-width: 100%;
+  /**
+   * 这里**不能** `overflow: hidden`：数字已经改成贴在图标右上角的角标，
+   * 会向按钮外沿压出几个像素，裁掉就只剩半截数字。
+   * （早期这里是「图标 + 右侧数字」的横向排布，靠 overflow 防长文案撑开槽位。）
+   */
+  -webkit-app-region: no-drag;
+}
+
+/* 图标按钮（心 / 不喜欢 / 更多 / 评论 / 音量） */
+.shuffle-view--action {
+  /* 角标（CountBadge）绝对定位的参照物 */
+  position: relative;
+  -webkit-app-region: no-drag;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /**
+   * 36×36 命中区 + 20px 图标。
+   *
+   * 六个图标按钮统一这套尺寸：之前是 32px，触控板/触屏上心形和「不喜欢」的
+   * 命中区只差 2px，很容易点错一个。
+   */
+  width: u(36);
+  height: u(36);
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.88);
+  cursor: pointer;
+  transition: color 0.15s ease, transform 0.15s ease;
+
+  /**
+   * hover 只提亮到纯白 + 轻微放大，**不用红色**：
+   * 红色在项目里是「危险 / 删除」语义（`--dangerColor`），而这里没有任何删除动作
+   * （「不喜欢」只是跳过这首歌，歌还在库里）。用红色会让人以为点了会删数据。
+   */
+  &:hover:not(:disabled) {
+    color: var(--shuffle-text);
+    transform: scale(1.08);
+  }
+
+  &:disabled {
+    color: rgba(255, 255, 255, 0.3);
+    cursor: default;
+  }
+
+  /* 已收藏：红心。属于「我的状态」，和上面 hover 的语义无关 */
+  &[data-active="true"] {
+    color: #ff4d6a;
+  }
+}
+
+/**
+ * 带数字的图标按钮（评论）。
+ *
+ * 宽度交给内容，但**左内边距固定 8**：图标中心 = 槽位左沿 + 8 + 10 = 18，
+ * 和其它「36 宽、图标居中」的按钮完全一致 —— 数字出现 / 消失时图标不会横跳
+ * （原来用 `justify-content: center` + 左右各 4 的 padding，图标会差 4px）。
+ *
+ * 8 + 20（图标）+ 3（间距）+ 44（数字上限）= 75 ≤ 82，撑不出槽位。
+ */
+.shuffle-view--action-with-count {
+  width: auto;
+  min-width: u(36);
+  gap: u(3);
+  justify-content: flex-start;
+  padding: 0 0 0 u(8);
+  max-width: 100%;
+  overflow: hidden;
+}
+
+/**
+ * 数字（评论数 / 收藏数）。
+ *
+ * 11px + 次级色 + `tabular-nums`：它是辅助信息，不能和图标抢视觉；
+ * 等宽数字让切歌时数字变化不左右抖动。
+ *
+ * `max-width` + 省略是功能行「位置固定」的关键：槽位只有 82，
+ * 图标 + 间距已经吃掉 31/22，文案最长只能 44 画布 px。
+ * 宁可省略（`5700…`）也不能把整行撑开 —— 这是用户明确要求的取舍。
+ */
+.shuffle-view--count {
+  flex-shrink: 0;
+  max-width: u(44);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: u(11);
+  line-height: 1;
+  color: var(--shuffle-text-weak);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/**
+ * 图标尺寸统一交给 CSS，TSX 里**不传** `size`。
+ *
+ * `SvgAsset` 把 `size` 写成内联 `style.width/height`，内联样式优先级高于样式表，
+ * 不传才是唯一能让 `u()` 生效的写法 —— 否则图标会是整页唯一不跟着画布缩放的
+ * 东西（窗口放大后按钮变大、图标还是 20px，一眼能看出来）。
+ */
+.shuffle-view--icon-btn svg {
+  width: u(20);
+  height: u(20);
+}
+
+.shuffle-view--action svg {
+  width: u(20);
+  height: u(20);
+}
+
+/* --------------------------------------------------------- 播控竖列（右侧） */
+
+/**
+ * 上一首 / 下一首 / 播放竖着一列。
+ *
+ * 画布几何（自下而上）：
+ * ```
+ *   bottom 24 ┌──────────┐
+ *   播放 56   │    ▶     │  880 ~ 936  中心 908（= 进度条中线）
+ *    gap 12   └──────────┘
+ *   下一首 44            824 ~ 868  中心 846（= 功能行中线）
+ *    gap 12
+ *   上一首 44            768 ~ 812  中心 790
+ * ```
+ * 顺序是「上一首 → 下一首 → 播放」：拇指自然落在最下面那颗（播放）上。
+ */
+.shuffle-view--transport {
+  position: absolute;
+  right: u(32);
+  bottom: u(24);
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: u(12);
+  /* 页面二沉浸态要整组淡出 */
+  transition: opacity 320ms ease;
+}
+
+/* 圆形按钮公共部分 */
+.shuffle-view--round {
+  -webkit-app-region: no-drag;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  /* 背景与图标都跟随封面取色（`--shuffle-accent` 由 TSX 写在根节点上） */
+  background: var(--shuffle-accent);
+  color: var(--shuffle-accent-on);
+  cursor: pointer;
+  transition: transform 0.15s ease, filter 0.15s ease;
+
+  &:hover {
+    transform: scale(1.06);
+  }
+
+  &:active {
+    transform: scale(0.96);
+  }
+}
+
+/* 上一首 / 下一首 */
+.shuffle-view--round-step {
+  width: u(44);
+  height: u(44);
+  transition: opacity 240ms ease, visibility 240ms ease, transform 0.15s ease,
+    filter 0.15s ease;
+
+  svg {
+    width: u(17);
+    height: u(17);
+  }
+}
+
+/* 播放 / 暂停：尺寸更大，是全页最有分量的一颗 */
+.shuffle-view--round-play {
+  width: u(56);
+  height: u(56);
+
+  svg {
+    width: u(20);
+    height: u(20);
+  }
+}
+
+/* ------------------------------------------------------------------ 进度条 */
+
+/**
+ * 画布 y = 899 ~ 917（高 18，中线 908 —— 和播放按钮同心）。
+ *
+ * `right: u(108)` 就是「进度条右端让位」：右侧留白 32 + 播放按钮 56 + 间隙 20
+ * = 108，右端落在 x = 532，不会钻到播控竖列底下。
+ */
+.shuffle-view--progress {
+  position: absolute;
+  left: u(32);
+  right: u(108);
+  bottom: u(43);
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: u(10);
+  height: u(18);
+  /* 页面二沉浸态要淡出 */
+  transition: opacity 320ms ease;
+}
+
+/**
+ * 页面二：控制器精简 + 沉浸态。
+ *
+ * 用户的要求是「三秒没动就只留一条精简控制条」：
+ * - 功能行（喜欢 / 不喜欢 / 更多 / 评论 / 音量）整行收起；
+ * - 播控竖列只留播放键（上一首 / 下一首用 visibility 隐藏，保留占位，
+ *   否则播放键会跳到原「下一首」的位置上）；
+ * - 进度条 + 时间就是那条「精简控制条」，始终保留；
+ * - 沉浸态再把这几个也淡掉，只剩歌词。
+ */
+[data-page="2"] {
+  .shuffle-view--actions {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .shuffle-view--round-step {
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+.shuffle-view[data-page="2"][data-immersive="true"] {
+  .shuffle-view--page2bar,
+  .shuffle-view--progress,
+  .shuffle-view--transport {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* 缩略图也一起淡下去，屏幕上只剩歌词 */
+  .shuffle-view--stage {
+    opacity: 0.5;
+  }
+}
+
+.shuffle-view--time {
+  font-size: u(11);
+  color: rgba(255, 255, 255, 0.55);
+  font-variant-numeric: tabular-nums;
+  /* 两位数字等宽，进度跳动时左右标签不会抖 */
+  min-width: u(34);
+
+  &:last-child {
+    text-align: right;
+  }
+}
+
+.shuffle-view--progress-track {
+  position: relative;
+  flex: 1;
+  height: u(3);
+  border-radius: u(2);
+  background: rgba(255, 255, 255, 0.22);
+  cursor: pointer;
+  /* 3px 高的条不好点，扩大命中区 */
+  -webkit-app-region: no-drag;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: u(-8) 0;
+  }
+}
+
+.shuffle-view--progress-fill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  border-radius: u(2);
+  background: var(--shuffle-accent);
+  pointer-events: none;
+}
+
+/* ------------------------------------------------------------------ 音量 */
+
+/**
+ * 音量按钮 + 弹出面板的锚点。
+ *
+ * `justify-self: start` 是**必需的**：功能行改成 grid 后，子项默认 `stretch`
+ * 会被拉成 72 宽，而弹出面板用 `left: 50%` 定位 —— 盒子一宽，面板中心就从
+ * 图标中心偏到槽位中心（偏 18px），滑条和按钮对不上。
+ * 收缩到内容宽（= 按钮 36）后，50% 正好是图标中心。
+ */
+.shuffle-view--volume {
+  position: relative;
+  justify-self: start;
+  -webkit-app-region: no-drag;
+}
+
+.shuffle-view--volume-mask {
+  /* 同 `--menu-mask`：fixed 相对画布（根节点 container-type: size） */
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: transparent;
+}
+
+.shuffle-view--volume-panel {
+  position: absolute;
+  /* 40 = 按钮 36 + 间距 4：面板从按钮上方弹出 */
+  bottom: u(40);
+  left: 50%;
+  z-index: 41;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: u(34);
+  height: u(116);
+  border-radius: u(17);
+  background: rgba(28, 28, 32, 0.96);
+  box-shadow: 0 u(10) u(28) rgba(0, 0, 0, 0.45);
+  /* 面板在按钮上方居中弹出（比例值，与画布缩放无关） */
+  transform: translateX(-50%);
+}
+
+.shuffle-view--volume-track {
+  position: relative;
+  width: u(3);
+  height: u(88);
+  border-radius: u(2);
+  background: rgba(255, 255, 255, 0.24);
+  cursor: pointer;
+
+  &::before {
+    content: "";
+    position: absolute;
+    /* 3px 细条往两侧各扩 12px，方便按住拖动 */
+    inset: 0 u(-12);
+  }
+}
+
+.shuffle-view--volume-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-radius: u(2);
+  background: var(--shuffle-accent);
+  pointer-events: none;
+}
+
+.shuffle-view--volume-thumb {
+  position: absolute;
+  left: 50%;
+  width: u(9);
+  height: u(9);
+  /* 半宽 / 半高，把圆点拽回滑条中线上（`transform` 留给父级的 translateX） */
+  margin-left: u(-4.5);
+  margin-bottom: u(-4.5);
+  border-radius: 50%;
+  background: #ffffff;
+  pointer-events: none;
+}
+
+
+/* --------------------------------------------------------------- 加载提示 */
+
+.shuffle-view--loading {
+  position: absolute;
+  left: 50%;
+  /**
+   * 150（= 底边落在 y 810）：在功能行（828 起）与进度条（899 起）之上，
+   * 既不压播控，也不和歌词区（到 670）打架。
+   */
+  bottom: u(150);
+  z-index: 4;
+  padding: u(8) u(16);
+  /* 999 是「足够大」的胶囊哨兵，不值得换算成画布单位 */
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: rgba(255, 255, 255, 0.82);
+  font-size: u(12);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+/* ---------------------------------------------------- 候选池降级提示条 */
+
+/**
+ * 池子库打不开时的提示条（见 `pool-banner.tsx`）。
+ *
+ * 几何：顶栏下方 y = 60 ~ 112，左右各 18 —— 和顶栏按钮的右边距对齐。
+ * 高度 52 是「两行 13px 文字 + 内边距」的下限，再矮按钮就顶到画布边。
+ *
+ * 底色用暗红而不是灰：这是一条**故障**提示，用户需要一眼看出它和普通
+ * 信息条不同；但也不能太亮（刷歌页整体是深色封面底，亮红会刺眼），
+ * 所以 0.72 透明度的暗红 + 一层 blur，压在浅色封面上也读得清。
+ *
+ * `-webkit-app-region: no-drag` 必须写：这条横跨整宽，落在顶栏下方的
+ * 拖窗热区里，不写的话点「重建索引」会变成拖窗口。
+ */
+.shuffle-view--pool-alert {
+  position: absolute;
+  top: u(60);
+  left: u(18);
+  right: u(18);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: u(10);
+  padding: u(10) u(12);
+  border-radius: u(12);
+  background: rgba(120, 32, 32, 0.72);
+  -webkit-backdrop-filter: blur(u(10));
+  backdrop-filter: blur(u(10));
+  -webkit-app-region: no-drag;
+  color: rgba(255, 255, 255, 0.92);
+
+  &,
+  * {
+    /* 与页面其它块一致：画布坐标只在 border-box 下成立（见顶栏 scss 注释） */
+    box-sizing: border-box;
+  }
+}
+
+.shuffle-view--pool-alert-text {
+  flex: 1 1 auto;
+  font-size: u(12);
+  line-height: 1.35;
+}
+
+/**
+ * 页面二（全屏滚动歌词）不显示提示条。
+ *
+ * 页面二整屏都是歌词，顶部 y=60 起的横条会压住前两句；而这一页没有菜单按钮
+ * （顶栏只有「收起」），把按钮留在那里也没用。用户回到页面一即可看到提示与入口。
+ */
+.shuffle-view[data-page="2"] .shuffle-view--pool-alert {
+  display: none;
+}
+
+.shuffle-view--pool-alert-btn {
+  flex: 0 0 auto;
+  padding: u(6) u(12);
+  border: none;
+  border-radius: u(999);
+  background: rgba(255, 255, 255, 0.9);
+  color: #3a1010;
+  font-size: u(12);
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+  transition: transform 160ms ease, background-color 160ms ease;
+
+  &:hover:not(:disabled) {
+    background: #ffffff;
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.95);
+  }
+
+  &:disabled {
+    background: rgba(255, 255, 255, 0.55);
+    color: rgba(58, 16, 16, 0.7);
+    cursor: default;
+  }
+}
+
+/**
+ * 菜单里的「重建刷歌索引」。
+ *
+ * 只补一条颜色：它是**维护动作**，不该和「熟悉 / 均衡 / 探索」三档一样醒目。
+ * 其余（内边距 / hover / 命中区）全部继承 `.shuffle-view--menu button`。
+ */
+.shuffle-view--menu-action {
+  color: rgba(255, 255, 255, 0.72);
+}

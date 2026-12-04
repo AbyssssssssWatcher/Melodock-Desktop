@@ -1,0 +1,353 @@
+/**
+ * 侧边栏
+ * 对齐无界音乐：顶部品牌区、分组标题、可滚动内容区
+ */
+.side-bar-container {
+    /**
+     * 宽度 = 200px × 1.1 = 220px（本轮需求：左侧菜单栏加宽 10%）。
+     *
+     * `--sidebarWidth` 全仓没有任何地方真正定义过，所以生效的永远是这里的
+     * fallback；保留 `var()` 形式是给将来「让用户自己调宽度」留的口子 ——
+     * 到那时只要在根节点上设这个变量就行，不用再改这一行。
+     * 注意：这是**默认值**，不是用户已保存的配置，改它不会覆盖任何人的设置。
+     */
+    width: var(--sidebarWidth, 220px);
+    height: 100%;
+    flex-shrink: 0;
+    flex-grow: 0;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    border-right: none;
+    position: relative;
+    /**
+     * 半透明毛玻璃 + 比内容区更高的饱和度。
+     *
+     * 参考稿里左右两栏是「同色系、不同饱和度」的两块面，
+     * 靠这一点区分层级，而不是画一条分割线。
+     */
+    /**
+     * 不透明度由皮肤面板的「侧栏透明度」控制（--sidebarAlpha，默认 0.34）。
+     *
+     * 之前固定 34%，且只有导入背景图时才走 --sidebarAlpha ——
+     * 于是选了主题色或背景图之后侧栏还是接近不透明，沉浸感全没了。
+     */
+    background: color-mix(
+        in srgb,
+        var(--sidebarBg, #eef0f4) calc(var(--sidebarAlpha, 0.34) * 100%),
+        transparent
+    );
+    overflow: hidden;
+    /* 模糊强度由皮肤面板的「侧栏模糊」控制（--sidebarBlur，默认 26px，与旧版一致） */
+    backdrop-filter: blur(var(--sidebarBlur, 26px)) saturate(1.6);
+    /*
+     * 这里**故意没有**右侧内描边。
+     *
+     * 之前有一条 `inset -1px 0 0 rgba(255,255,255,.55)` 当「玻璃边缘高光」，
+     * 在白底主题下几乎看不见，但换成深色或自定义底色之后会变成一道刺眼的白线，
+     * 把侧栏和内容区割裂开。层级靠两栏的饱和度差表达就够了，不需要画线。
+     */
+}
+
+/**
+ * 品牌区（账号展示位）
+ *
+ * ⚠️ `-webkit-app-region: drag` 只留在**外层**：外层负责「拖窗口」，
+ * 真正可点的 `.side-bar--brand-inner` 必须 `no-drag`。
+ *
+ * 这是这次改动最容易踩的坑：drag 区里的鼠标事件会被窗口拖拽逻辑吃掉，
+ * 表现为「点击完全没反应、连 hover 都不变」。所以别图省事把 drag 留在
+ * 内层元素或整个品牌区上。外层保留 drag 是为了「品牌区留白仍可拖窗口」——
+ * 顶栏现在只横跨右侧内容列，窗口左上角这一块是唯一的拖拽把手。
+ *
+ * ## 高度（本轮需求：+20%）
+ *
+ * 旧版是「30px 方块 + 单行文字」：内容 30px + 上下 padding 16/12 = 58px。
+ * 现在头像 40px + padding 16/14 = 70px，正好是 58 × 1.2 ≈ 70。
+ *
+ * 高度变化**不需要**给下面的列表做任何手动偏移：`.side-bar--brand` 是
+ * `flex: none`，`.side-bar--scroll` 是 `flex: 1`，品牌区变高只会把滚动区
+ * （发现 / 我的音乐 / 歌单…）整体往下推，不会重叠。
+ * 横向 padding 从 16 收到 10，配合内层的 10，让头像左边缘落在 20px ——
+ * 和菜单项图标（8 + 12 = 20）、分组标题（20）对齐。
+ */
+.side-bar--brand {
+    flex: none;
+    position: relative;
+    /**
+     * 下拉弹窗要盖住下面的 `.side-bar--scroll`。
+     * 品牌区在 DOM 里排在滚动区之前，不显式抬高层级的话后出现的滚动区会盖上来。
+     */
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    padding: 16px 10px 14px;
+    box-sizing: border-box;
+    /* 顶栏缩到右侧内容列后，窗口左上角这块也要能拖动窗口 */
+    -webkit-app-region: drag;
+}
+
+/**
+ * 品牌区里真正可点的部分：头像 + 昵称 + 下拉箭头。
+ *
+ * `flex: 1 1 auto` 让它**占满整块品牌区**（右侧不再留一片空白）；
+ * 剩下的 drag 热区是品牌区自己的 padding 留白（上下各十几像素、左右各 10px），
+ * 足够拖着窗口走，又不会让整行都变成拖拽区那么危险。
+ */
+.side-bar--brand-inner {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+    padding: 0 10px;
+    border-radius: 10px;
+    box-sizing: border-box;
+    cursor: pointer;
+    transition: background-color 120ms ease;
+    /**
+     * 关键：把鼠标事件从窗口拖拽手里抢回来。
+     */
+    -webkit-app-region: no-drag;
+
+    &:hover,
+    &[data-open="true"] {
+        background: var(--listHoverColor);
+    }
+
+    & .side-bar--brand-caret {
+        flex: 0 0 auto;
+        display: inline-flex;
+        align-items: center;
+        margin-left: 2px;
+        color: var(--textSecondary, #6b7280);
+        opacity: 0.7;
+        transition: transform 150ms ease, opacity 150ms ease;
+    }
+
+    &[data-open="true"] .side-bar--brand-caret {
+        transform: rotate(180deg);
+        opacity: 1;
+    }
+}
+
+/**
+ * 头像槽位（40px 圆形）。
+ *
+ * 三层：平台账号头像 → 用户自定义头像 → 品牌 logo 图（`assets/imgs/logo.png`）。
+ * 渐变底只在「图片还没解码」的那几帧露出来，不再承担默认头像的职责。
+ * 平台账号头像一般是不透明的方形图，`object-fit: cover` 直接盖住底。
+ */
+.side-bar--brand-avatar-slot {
+    position: relative;
+    width: 40px;
+    height: 40px;
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    overflow: hidden;
+    background: linear-gradient(135deg, var(--primaryColor), #ff4a80);
+    box-shadow: 0 2px 10px rgba(247, 30, 97, 0.26);
+    /* 平台账号头像换成中性描边阴影，别让每张头像都顶着粉光 */
+    &[data-melo="false"] {
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
+    }
+}
+
+/**
+ * 默认品牌 logo（定稿 mark，紫色对角渐变圆角方底）。
+ *
+ * logo 自带的圆角比 40px 槽位小，`cover` 会把它铺满整个圆形槽位 ——
+ * 视觉上是「logo 的方底被裁成圆头像」，与平台头像的尺寸重量一致。
+ * 底色跟着 logo 自己的渐变走，所以不带 `--dividerColor` 的灰底。
+ */
+.side-bar--brand-avatar-logo {
+    background: transparent;
+    object-fit: cover;
+}
+
+/**
+ * 头像位里的图片。
+ *
+ * 之前是固定 30px 的圆，现在铺满 40px 的槽位（槽位负责圆角与溢出裁剪），
+ * 换成 `width/height: 100%` 后，平台头像与品牌 logo 的视觉重量一致。
+ */
+.side-bar--brand-avatar {
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: cover;
+    background: var(--dividerColor);
+    /* 头像不该能被拖出去（Electron 里 img 默认可拖拽） */
+    -webkit-user-drag: none;
+}
+
+/** 两行文字：昵称在上、平台名在下 */
+.side-bar--brand-text {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 1px;
+    flex: 1 1 auto;
+    line-height: 1.2;
+    min-width: 0;
+    /* 昵称超长时省略，别把侧栏撑宽（配合 `.side-bar--brand-name` 的 ellipsis） */
+    overflow: hidden;
+}
+
+.side-bar--brand-name {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--textColor);
+    white-space: nowrap;
+    /**
+     * 昵称可能很长（平台允许任意长度的用户名），必须省略。
+     * 不省略时侧栏会被撑出横向滚动，`--sidebarWidth` 也失去意义。
+     */
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* 第二行小字（平台名 / 内置账号）已移除：左上角只显示昵称，平台归属在品牌菜单里看 */
+
+/* 滚动区 */
+.side-bar--scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding-bottom: 16px;
+    box-sizing: border-box;
+    /**
+     * 滚动条槽位**常驻占位**。
+     *
+     * 之前是「有内容溢出才出现滚动条」，菜单项数量刚好卡在可视高度附近时，
+     * 滚动条一出现 / 一消失，文字就会横向跳 6px。`stable` 让它始终预留，
+     * 顺带让下面「常态透明、hover 上色」的方案不会引起任何重排。
+     */
+    scrollbar-gutter: stable;
+}
+
+/* 分组 */
+.side-bar--group {
+    display: flex;
+    flex-direction: column;
+    margin-top: 8px;
+}
+
+.side-bar--group-title {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    color: var(--textSecondary, #6b7280);
+    padding: 10px 20px 6px;
+    user-select: none;
+}
+
+/**
+ * 侧栏滚动条：细、低调、**悬停才显示**。
+ *
+ * 之前这里直接给 thumb 上了 `--listActiveColor`，而全局 `base.scss` 的规则是
+ * 「thumb 常态透明、`*:hover` 才上色」，两者权重相同 (0,1,1)，谁在后面谁生效 ——
+ * 结果是侧栏滑块一直有色，用户反馈「左侧菜单栏的滚动条一直是显示的」。
+ *
+ * 现在改成和内容页同一套语义：
+ *   1. `width: 6px` 始终占位（槽位不参与重排，见上面 `scrollbar-gutter: stable`）；
+ *   2. thumb 常态 `transparent` —— 视觉上等于隐藏；
+ *   3. 鼠标进入侧栏（`&:hover`）才上色，`(0,2,1)` 的权重稳定压过全局的 `*:hover`。
+ */
+.side-bar--scroll {
+    /**
+     * 侧栏滑块的「常态色」。
+     *
+     * 浅色直接跟着 `--scrollbarThumb` 走（= rgba(120,120,128,.18)），
+     * 和内容页同色，这是本轮需求。
+     * 深色则单独保留侧栏的历史灰 —— 见下面 `html[data-theme="dark"] &`。
+     */
+    --sidebarScrollbarThumb: var(--scrollbarThumb, rgba(120, 120, 128, 0.18));
+
+    /**
+     * 深色：`rgba(120, 120, 128, 0.32)` 是侧栏滑块的历史值，**刻意与内容页不同**
+     * （内容页深色是白色渐变）。用户这轮只提了浅色对齐，深色不在范围内，
+     * 所以这里给一个作用域局部覆盖，不让上面的变量统一把深色一起带跑。
+     * 改动前先确认需求。
+     */
+    html[data-theme="dark"] & {
+        --sidebarScrollbarThumb: rgba(120, 120, 128, 0.32);
+    }
+
+    &::-webkit-scrollbar {
+        width: 6px;
+    }
+
+    &::-webkit-scrollbar-track {
+        background: transparent;
+    }
+
+    &::-webkit-scrollbar-thumb {
+        background: transparent;
+        border-radius: 3px;
+        transition: background 180ms ease;
+    }
+
+    /* 鼠标进入侧栏滚动区才显形（含滑块本身被悬停的情形，见下面两条更具体的规则） */
+    &:hover::-webkit-scrollbar-thumb {
+        background: var(--sidebarScrollbarThumb, rgba(120, 120, 128, 0.18));
+    }
+
+    /**
+     * 悬停 / 按住滑块：比常态再深一档。写在上面那条之后，同权重时后出现者生效。
+     *
+     * 这两档没有浅色 / 深色的分歧，直接用全局变量：
+     * 浅色是 rgba(120,120,128,.3) / .42；深色是旧的白色渐变，跟侧栏改动前一致。
+     */
+    &::-webkit-scrollbar-thumb:hover {
+        background: var(--scrollbarThumbHover, rgba(120, 120, 128, 0.3));
+    }
+
+    &::-webkit-scrollbar-thumb:active {
+        background: var(--scrollbarThumbActive, rgba(120, 120, 128, 0.42));
+    }
+}
+
+/* 底部工具区：设置 + 外观 */
+.side-bar--footer {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 12px 10px;
+    flex-shrink: 0;
+}
+
+.side-bar--footer-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    cursor: pointer;
+    color: var(--textSecondary);
+    transition:
+        background-color 120ms ease,
+        color 120ms ease;
+
+    & svg {
+        width: 17px;
+        height: 17px;
+    }
+
+    &:hover {
+        background: var(--listHoverColor);
+        color: var(--textColor);
+    }
+
+    &[data-active="true"] {
+        background: var(--brandSoft);
+        color: var(--primaryColor);
+    }
+}

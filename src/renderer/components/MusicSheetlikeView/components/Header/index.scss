@@ -1,0 +1,153 @@
+.music-sheetlike-view--header-container {
+  margin-top: 24px;
+  display: flex;
+  min-height: 160px;
+
+  & img {
+    width: 160px;
+    height: 160px;
+    border-radius: 8px;
+    user-select: none;
+    -webkit-user-drag: none;
+    object-fit: cover;
+  }
+
+  /* 封面容器：悬停时浮出「更换封面」，只有本地歌单有 */
+  & .sheet-cover-container {
+    position: relative;
+    flex: none;
+    width: 160px;
+    height: 160px;
+    border-radius: 8px;
+    overflow: hidden;
+
+    /**
+     * 更换封面：常驻的小圆钮，压在封面右下角。
+     * 之前做成"悬停才出现"，一是发现不了，二是 hover 在这种
+     * 叠层结构里不稳定，干脆常显、半透明、悬停加深。
+     */
+    & .sheet-cover-edit {
+      position: absolute;
+      right: 8px;
+      bottom: 8px;
+      width: 30px;
+      height: 30px;
+      padding: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: none;
+      border-radius: 50%;
+      background: rgba(0, 0, 0, 0.52);
+      color: #fff;
+      cursor: pointer;
+      opacity: 0.85;
+      transition:
+        opacity 0.15s ease,
+        background-color 0.15s ease;
+
+      & svg {
+        width: 15px;
+        height: 15px;
+      }
+
+      &:hover {
+        opacity: 1;
+        background: var(--primaryColor);
+      }
+
+      /* 按钮里只留图标，文字给读屏用 */
+      & span {
+        display: none;
+      }
+    }
+  }
+
+
+  & .sheet-info-container {
+    margin-left: 1.5rem;
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    row-gap: 1rem;
+    /* 让按钮组能靠 margin-top:auto 压到底部，与封面底边齐平 */
+    min-height: 160px;
+
+    /* 按钮组容器：贴底、左对齐（与歌单名同一左边缘） */
+    & .sheet-actions-slot {
+      margin-top: auto;
+    }
+
+    /**
+     * 简介行：平台标识 + 简介正文。
+     * 标识 = 原生 app icon + 平台名（`PlatformIcon`），改造前是「品牌色描边文字胶囊」——
+     * 那是自绘的平台标识，与全站图标不统一，已替换。
+     */
+    & .description-line {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.5rem;
+      min-width: 0;
+
+      & .description-container {
+        flex: 1;
+        min-width: 0;
+      }
+    }
+
+    & .sheet-platform-tag {
+      display: inline-flex;
+      align-items: center;
+      height: 20px;
+      white-space: nowrap;
+      opacity: 0.9;
+      flex: none;
+      /* 简介 line-height: 2，标识往下挪半行才能和首行文字视觉齐平 */
+      margin-top: 0.35rem;
+    }
+
+    & .title-container{
+      display: flex;
+      align-items: center;
+      -webkit-user-drag: none;
+      user-select: text;
+
+      & .title {
+        flex: 1;
+        font-size: 1.8rem;
+        font-weight: 600;
+        overflow: hidden;
+        display: -webkit-box;
+        -webkit-line-clamp: 1;
+        -webkit-box-orient: vertical;
+
+      }
+    }
+
+    & .description-container {
+      font-size: 1rem;
+      line-height: 2;
+
+      &[data-fold="true"] {
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+    }
+
+    & .info-container {
+      font-size: 1rem;
+      opacity: .8;
+      line-height: 2;
+
+      & span:not(:first-child)::before {
+        content: " · ";
+      }
+    }
+
+
+  }
+
+}

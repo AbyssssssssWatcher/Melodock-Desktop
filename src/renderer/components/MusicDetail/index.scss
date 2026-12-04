@@ -1,0 +1,272 @@
+/**
+ * 全屏播放页（对齐 QQ音乐）
+ *
+ * 配色不写死：主按钮、进度条、歌词高亮都用 `--detailPrimary`，
+ * 这个变量由组件按当前封面取色后注入；`--detailDark` 是它的暗档，
+ * 用作磨砂背景的底色，保证整页色调和封面一致。
+ */
+.music-detail--container {
+    /* 覆盖整个窗口（含顶栏与底栏），播放页是独立的完整页面 */
+    position: fixed;
+    inset: 0;
+    z-index: 5000;
+    box-sizing: border-box;
+    /* 控制条是 flex 子项，自己占高度，不需要额外 padding */
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    color: #fff;
+    /* 播放页里禁止选中文字和原生拖拽，避免拖出图层幻影 */
+    user-select: none;
+
+    /* 封面模糊铺底 */
+    & .music-detail-background {
+        position: absolute;
+        inset: -40px;
+        background-size: cover;
+        background-repeat: no-repeat;
+        background-position: center;
+        /* 背景饱和度降 20%：让底图退到后面，主色控件才跳出来 */
+        filter: blur(64px) saturate(0.8);
+        transform: scale(1.1);
+        z-index: 0;
+        transition: background-image 400ms ease;
+    }
+
+    /* 暗色遮罩：让文字和封面浮起来，同时把整页压成深色 */
+    & .music-detail-scrim {
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        background:
+            linear-gradient(
+                180deg,
+                rgba(0, 0, 0, 0.25) 0%,
+                color-mix(in srgb, var(--detailDark, #1b1b1b) 72%, transparent) 55%,
+                color-mix(in srgb, var(--detailDark, #1b1b1b) 88%, transparent) 100%
+            );
+        pointer-events: none;
+    }
+
+    & .hide-music-detail {
+        position: fixed;
+        right: 36px;
+        top: 36px;
+        $size: 28px;
+        width: $size;
+        height: $size;
+
+        & svg {
+            width: $size;
+            height: $size;
+        }
+    }
+
+    /* 歌名与歌手：靠左对齐到歌词列 */
+    & .music-title {
+        position: relative;
+        z-index: 2;
+        margin: 3.2rem 0 0 8vw;
+        max-width: 40vw;
+        font-size: 2rem;
+        font-weight: 600;
+        line-height: 1.3;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+
+    & .music-info {
+        position: relative;
+        z-index: 2;
+        margin: 0.6rem 0 0 8vw;
+        max-width: 40vw;
+        font-size: 1.1rem;
+        color: rgba(255, 255, 255, 0.7);
+
+        & span {
+            overflow: hidden;
+            white-space: nowrap;
+            text-overflow: ellipsis;
+            font-weight: 300;
+        }
+    }
+
+    /**
+     * 左右两栏以「播放按钮」的中轴为界：
+     * 左边封面、右边歌词，两边都不越过这条轴。
+     * 中轴宽度等于播放按钮直径（46px），跳转按钮就挂在这条轴上。
+     */
+    /**
+     * 三栏 grid：左封面 / 中间轴 / 右歌词。
+     *
+     * 中间那一栏固定为播放按钮的宽度，且左右两栏等宽，
+     * 所以中轴正好落在窗口水平中心——和下方播放按钮对齐。
+     */
+    & .music-body {
+        position: relative;
+        z-index: 2;
+        width: 100%;
+        box-sizing: border-box;
+        padding: 0;
+        flex: 1;
+        min-height: 0;
+        overflow: hidden;
+        /* 用绝对定位摆两侧：中轴严格锁在窗口 50%，不依赖轨道分配，
+           和下方播放按钮必然对齐 */
+        position: relative;
+        /* 中轴与侧边距由 MusicDetail 里的 applyResponsive() 按窗口计算后
+           写到 :root，这里只给兜底值 */
+        --axisGap: 40px;
+        --sidePad: 40px;
+
+        /**
+         * 封面：占满左半区并居中。
+         *
+         * 左半区 = 从左侧边距到中轴左缘。封面在这个区域内水平居中，
+         * 尺寸取「区域宽」和「区域高」中较小的那个，保证不会溢出。
+         */
+        & .music-album-options {
+            position: absolute;
+            left: var(--sidePad);
+            right: calc(50% + var(--axisGap));
+            top: 0;
+            bottom: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            -webkit-user-drag: none;
+
+            /**
+             * 封面本体：正方形，约占左侧区域面积的 70%。
+             *
+             * 缩到边长的 0.84 倍 —— 面积正好是 0.84² ≈ 70%，
+             * 直接写 70% 会缩得太狠（面积只剩 49%）。
+             */
+            & .music-album {
+                width: min(84%, calc((100vh - 220px) * 0.84));
+                height: min(84%, calc((100vh - 220px) * 0.84));
+                max-width: 100%;
+                max-height: 100%;
+                aspect-ratio: 1;
+                border-radius: 10px;
+                object-fit: cover;
+                box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+            }
+
+            & .music-options {
+                margin-top: 18px;
+                height: 64px;
+                width: 100%;
+                display: flex;
+                gap: 12px;
+            }
+        }
+    }
+}
+
+/**
+ * 沉浸态：鼠标静止时控件淡出，封面和歌词位置不动
+ * （只改透明度，不做位移，恢复时不会跳）
+ */
+.music-detail--container.is-immersive {
+    cursor: none;
+
+    /* 顶部歌名、底部整条控件、歌词设置按钮，统统淡出 */
+    & .music-title,
+    & .music-info,
+    & .components--panel-base,
+    & .music-detail--controls,
+    & .lyric-options-container {
+        opacity: 0;
+        transition: opacity 600ms ease;
+        pointer-events: none;
+    }
+
+    /**
+     * 顶栏只做视觉淡出，**保留可点击**。
+     *
+     * 如果这里也 pointer-events:none，鼠标从中间快速移到按钮时，
+     * React 状态更新有一帧延迟，第一次点击会落空——表现就是「看运气」。
+     */
+    & .music-detail--header-container {
+        opacity: 0.001;
+        transition: opacity 600ms ease;
+    }
+}
+
+/* 非沉浸态：控件正常显示 */
+.music-detail--container {
+    & .music-title,
+    & .music-info,
+    & .music-detail--header-container,
+    & .music-detail--controls,
+    & .lyric-options-container {
+        opacity: 1;
+        transition: opacity 300ms ease;
+    }
+}
+
+/* 播放页内部的控制条 */
+.music-detail--controls {
+    position: relative;
+    z-index: 3;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+
+    /* 进度条铺满整宽，贴在这个区域底部 */
+    & .music-bar--slider-container {
+        bottom: 0;
+    }
+
+    /* 播放按钮用封面主色 */
+    & .music-controller {
+        height: 100%;
+        display: flex;
+        align-items: center;
+        gap: 28px;
+    }
+
+    & .controller-btn {
+        color: rgba(255, 255, 255, 0.85);
+        cursor: pointer;
+
+        & svg {
+            width: 22px;
+            height: 22px;
+        }
+
+        &:hover {
+            color: #fff;
+        }
+    }
+
+    & .primary-btn {
+        width: 52px;
+        height: 52px;
+        border-radius: 50%;
+        background: var(--detailPrimary, #ffd200);
+        color: #1a1a1a;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+
+        & svg {
+            width: 20px;
+            height: 20px;
+        }
+    }
+
+    /* 进度条配色跟封面 */
+    & .music-bar--slider-container {
+        & .bar {
+            background-color: rgba(255, 255, 255, 0.18);
+        }
+
+        & .active-bar {
+            background-color: var(--detailPrimary, #ffd200);
+        }
+    }
+}

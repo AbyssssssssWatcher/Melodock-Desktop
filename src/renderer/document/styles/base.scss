@@ -1,0 +1,74 @@
+// 基础样式重置和全局样式
+html,
+body {
+    margin: 0;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    background-color: var(--backgroundColor);
+}
+
+// 链接样式
+a {
+    color: var(--linkColor);
+}
+
+// 美化后的滚动条样式
+::-webkit-scrollbar {
+    width: var(--scrollbarWidth, 8px);
+    height: 8px;
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+    border-radius: 6px;
+}
+
+/**
+ * 滚动条：常态隐藏，鼠标进入滚动区域才出现。
+ *
+ * 实现要点：滑块自己 `background: transparent`，
+ * 由 `*:hover::-webkit-scrollbar-thumb` 在悬停时再给它上色。
+ * `:hover` 会冒泡到祖先，所以鼠标停在列表里的任何位置，
+ * 所属滚动容器的滑块都会显形，不用给每个容器单独写规则。
+ *
+ * 另外：`::-webkit-scrollbar` 的宽度**始终**占位（只有滑块颜色在变），
+ * 所以悬浮时不会因为滚动条出现 / 消失而让内容横向抖动。
+ *
+ * 颜色统一取 `--scrollbarThumb*`（定义在 `app.scss` 的浅色 / 深色两处）。
+ * 侧栏在**浅色**下引用同一组变量（`--sidebarScrollbarThumb`），两边不会再各写一套色值；
+ * 侧栏**深色**刻意保留自己的历史灰，差异写在 SideBar/index.scss 里并有注释说明。
+ */
+::-webkit-scrollbar-thumb {
+    background: transparent;
+    border-radius: 6px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+    transition: background 0.18s ease;
+}
+
+*:hover::-webkit-scrollbar-thumb {
+    background: var(--scrollbarThumb, rgba(120, 120, 128, 0.18));
+    background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: var(--scrollbarThumbHover, rgba(120, 120, 128, 0.3));
+    background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:active {
+    background: var(--scrollbarThumbActive, rgba(120, 120, 128, 0.42));
+    background-clip: content-box;
+}
+
+::-webkit-scrollbar-corner {
+    background: transparent;
+}
+
+/**
+ * 深色主题下的滚动条配色由 `app.scss` 里的
+ * `html[data-theme="dark"] { --scrollbarThumb*: … }` 提供，
+ * 这里不再重复写一遍选择器——之前两份「渐变 + 白色」规则写在这里，
+ * 跟侧栏自己写的 `--listActiveColor` 各走一路，颜色就对不上了。
+ */

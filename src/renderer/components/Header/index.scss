@@ -1,0 +1,394 @@
+@use "../glass/glass" as glass;
+
+.header-container {
+  /* 现在挂在内容列里，宽度跟随父级（100vw 会把侧栏顶出去） */
+  width: 100%;
+  height: var(--appHeaderHeight, 54px);
+  /**
+   * 底色由「效果」决定（见文件头的两套规则）：
+   * - 原模糊（默认）：全透明，只有下面的 `backdrop-filter` 两层；
+   * - 玻璃折射：纸色层 `--md-glass-tint`，由 `html[data-chrome-effect="glass"]` 覆盖。
+   *
+   * 这里不能写纸色：一旦写成基础样式，切回「原模糊」就永远是"玻璃减一点模糊"。
+   */
+  background: transparent;
+  display: flex;
+  box-sizing: border-box;
+  justify-content: space-between;
+  align-items: center;
+  padding-left: 16px;
+  -webkit-app-region: drag;
+  flex-shrink: 0;
+  font-size: 1rem;
+  /**
+   * 悬浮在内容之上。
+   *
+   * 毛玻璃必须有"可模糊的东西"：顶栏如果在布局流里占位，
+   * 内容永远不会从它后面经过，backdrop-filter 就是空转，
+   * 怎么调都看不出效果。移出布局流后，页面滚动时列表会钻到它底下。
+   */
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 2000;
+
+  /**
+   * 原模糊效果（默认）：`::before` 整条基础磨砂 + `::after` 贴顶的加重层（×5）。
+   *
+   * 这两条规则与引入玻璃**逐字一致**（皮肤面板把效果选成「原模糊」时看到的就是它）：
+   * 不铺纸色、不画描边、不做折射，只有 `blur + saturate + brightness`。
+   * 羽化按皮肤面板的 `--skinHeaderFeather` 收窄，所以「模糊程度 / 边缘羽化」
+   * 两个滑杆在这一套下依然生效。
+   *
+   * ⚠️ 不要在这里加 `z-index`：原实现的 `& > *` 用 z-index 1 压住两层伪元素，
+   * 伪元素默认 0，改成别的值会让按钮被糊面盖住。
+   */
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: none;
+    /* brightness 轻微提亮背景本身，不提白噪 —— 文字在糊底色上更好认 */
+    backdrop-filter: blur(var(--skinHeaderBlur, 18px)) saturate(1.08) brightness(1.04);
+    -webkit-backdrop-filter: blur(var(--skinHeaderBlur, 18px)) saturate(1.08)
+      brightness(1.04);
+    /* 底边羽化：宽度由皮肤面板的 --skinHeaderFeather（百分比）控制 */
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      #000 0%,
+      #000 calc(100% - var(--skinHeaderFeather, 28%)),
+      rgba(0, 0, 0, 0) 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      #000 0%,
+      #000 calc(100% - var(--skinHeaderFeather, 28%)),
+      rgba(0, 0, 0, 0) 100%
+    );
+  }
+
+  /** 加重层：贴在顶部，越往下越轻（×5 是原调好的档位） */
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: none;
+    backdrop-filter: blur(calc(var(--skinHeaderBlur, 18px) * 5)) saturate(1.1)
+      brightness(1.05);
+    -webkit-backdrop-filter: blur(calc(var(--skinHeaderBlur, 18px) * 5)) saturate(1.1)
+      brightness(1.05);
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      #000 0%,
+      #000 calc(100% - var(--skinHeaderFeather, 28%) * 2),
+      rgba(0, 0, 0, 0) 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      #000 0%,
+      #000 calc(100% - var(--skinHeaderFeather, 28%) * 2),
+      rgba(0, 0, 0, 0) 100%
+    );
+  }
+
+  /**
+   * 玻璃折射效果（可选）。
+   *
+   * 选择器写成 `html[data-chrome-effect="glass"] &`：属性选择器让这里的每一条
+   * （包括嵌套的 `::before` / `::after` / `.is-stuck`）都稳定压过上面的原模糊规则，
+   * 不需要 `!important`，也不会互相污染。
+   *
+   * 参数全部来自皮肤面板（`theme.glass*` → CSS 变量）：
+   * 模糊 / 饱和 / 纸色；折射强度是 SVG 属性，在
+   * `components/glass/LiquidGlassDefs.tsx` 里按配置渲染。
+   */
+  html[data-chrome-effect="glass"] & {
+    /**
+     * 纸色令牌只在这里展开：默认 28（浮起 46，播放条 76），
+     * 滑杆改的是 `--md-glass-paper-*`，所以换肤 / 改纸色都不用重载样式表。
+     */
+    @include glass.glass-tokens(var(--md-glass-paper-header, 28%));
+
+    /* 纸色层：玻璃"有厚度"的来源，通条均匀、不挂 mask（羽化只留给模糊层） */
+    background: var(--md-glass-tint);
+    box-shadow:
+      inset 0 1px 0 var(--md-glass-highlight),
+      inset 0 -1px 0 var(--md-glass-edge);
+    transition: box-shadow 0.35s cubic-bezier(0.32, 0.72, 0, 1);
+
+    /**
+     * 模糊 + 折射层。
+     *
+     * 顺序是「先位移，再模糊，最后饱和」：`url(#md-liquid-glass)` 把背景按
+     * `feTurbulence` 的静态噪声整体偏移几像素，`blur()` 再把偏移后的结果糊开，
+     * 于是整条呈现出「不均匀的厚玻璃」质感。Chromium 不支持 `url()` 形状的
+     * `backdrop-filter` 时整条声明被丢弃，不会变成纯透明。
+     */
+    &::before {
+      @include glass.glass-layer;
+      backdrop-filter: url(#md-liquid-glass) blur(var(--md-glass-blur, 8px))
+        saturate(var(--md-glass-saturate, 1.4));
+      -webkit-backdrop-filter: url(#md-liquid-glass) blur(var(--md-glass-blur, 8px))
+        saturate(var(--md-glass-saturate, 1.4));
+      /* 底边羽化：宽度由皮肤面板的 --skinHeaderFeather（百分比）控制 */
+      -webkit-mask-image: linear-gradient(
+        to bottom,
+        #000 0%,
+        #000 calc(100% - var(--skinHeaderFeather, 28%)),
+        rgba(0, 0, 0, 0) 100%
+      );
+      mask-image: linear-gradient(
+        to bottom,
+        #000 0%,
+        #000 calc(100% - var(--skinHeaderFeather, 28%)),
+        rgba(0, 0, 0, 0) 100%
+      );
+    }
+
+    /**
+     * 下沿暗部：浮起后贴在顶栏下方 28px 的柔和投影（内容紧贴着滚过时的过渡带）。
+     *
+     * 基础规则里的 `::after` 是「加重模糊层」，`inset: 0` + mask；
+     * 这里必须把 `bottom` 与 mask 全部重置，否则两者叠加会得到一条 0 高度的伪元素。
+     */
+    &::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 100%;
+      bottom: auto;
+      height: 28px;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.4s cubic-bezier(0.32, 0.72, 0, 1);
+      background: linear-gradient(
+        to bottom,
+        rgba(17, 17, 26, 0.11) 0%,
+        rgba(17, 17, 26, 0.055) 42%,
+        transparent 100%
+      );
+      -webkit-mask-image: none;
+      mask-image: none;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
+
+    /**
+     * 浮起态：纸色更实、外投影 + 下沿暗部一起出来。
+     *
+     * 状态机在 `components/glass/useTopbarStuck.ts`（滞回 24 进 / 6 出 + rAF 节流）。
+     * 原模糊效果下这个 class 同样会被挂上，但没有任何规则，所以不会改变外观。
+     */
+    &.is-stuck {
+      @include glass.glass-tokens(var(--md-glass-paper-header-stuck, 46%));
+
+      box-shadow:
+        inset 0 1px 0 var(--md-glass-highlight),
+        inset 0 -1px 0 var(--md-glass-edge),
+        0 14px 30px -20px var(--md-glass-shadow);
+
+      &::after {
+        opacity: 1;
+      }
+    }
+  }
+
+  /* 内容压在玻璃层之上：z-index 必须高于 `::before` 的 0，否则按钮会被玻璃盖住 */
+  & > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  /**
+   * 毛玻璃底下什么颜色都可能有（深色封面、彩色榜单卡），深色图标压在深色糊面上
+   * 会糊成一片。给所有图标加一层极淡的白色描边光晕保证对比度。
+   * 只作用在 svg 上，不影响玻璃本身。
+   */
+  & svg {
+    filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.9));
+  }
+
+  & .left-part {
+    display: flex;
+    align-items: center;
+
+    & .logo {
+      width: 142px;
+      height: 1.2rem;
+      color: var(--textColor);
+      display: flex;
+      align-items: center;
+
+      & svg {
+        height: 1.1rem;
+        width: auto;
+      }
+    }
+
+    & .header-search {
+      -webkit-app-region: none;
+      background-color: var(
+        --headerPlaceholderColor,
+        rgba($color: #000, $alpha: 0.14)
+      );
+      position: relative;
+      box-sizing: border-box;
+      /**
+       * 收起态：一个 32×32 的圆角小方块，只露放大镜。
+       * 展开 / 收起靠 width + padding 过渡，都是可插值的长度，
+       * 不会让子元素跳位；`ease-out` 起步快、收尾慢，
+       * 看起来像"被拉出来"而不是"弹出来"。
+       */
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      margin-left: 14px;
+      cursor: pointer;
+      /* 不能被 flex 压缩，否则展开中的宽度会被邻居抢走 */
+      flex: 0 0 auto;
+      transition:
+        width 200ms ease-out,
+        padding 200ms ease-out,
+        background-color 200ms ease-out;
+
+      /* 展开态：向右展开成输入框 */
+      &.is-expanded {
+        width: 244px;
+        padding: 0 8px;
+        cursor: text;
+      }
+
+      & .header-search-input {
+        flex: 1 1 0;
+        min-width: 0;
+        font-size: 1rem;
+        line-height: 1.2rem;
+        outline: none;
+        border: none;
+        background-color: transparent !important;
+        color: var(--textColor);
+        padding: 0;
+        transition: opacity 160ms ease-out;
+
+        &::placeholder {
+          opacity: 0.7;
+          user-select: none;
+          color: var(--textColor);
+        }
+      }
+
+      & .search-submit {
+        $box-size: 1.3em;
+        flex: 0 0 auto;
+        margin-left: 2px;
+        width: #{$box-size};
+        height: #{$box-size};
+        color: var(--textColor);
+        opacity: 0.7;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+
+        &:hover {
+          opacity: 1;
+        }
+
+        & svg {
+          width: #{$box-size};
+          height: #{$box-size};
+        }
+      }
+
+      /**
+       * 收起态的细节修正：
+       * - 输入框让出全部空间（`flex-basis: 0`），否则它会把 32px 的胶囊撑开；
+       * - 放大镜用 auto 边距居中 —— 展开时它是靠右的提交按钮，
+       *   收起后要回到正中间当"开关"。
+       */
+      &:not(.is-expanded) {
+        & .header-search-input {
+          flex: 0 0 0;
+          opacity: 0;
+          pointer-events: none;
+        }
+
+        & .search-submit {
+          margin: 0 auto;
+          opacity: 0.8;
+        }
+      }
+    }
+  }
+
+  & .right-part {
+    height: 100%;
+    color: var(--textColor);
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    -webkit-app-region: none;
+    padding-right: 16px;
+    gap: 4px;
+
+    & .header-divider {
+      height: 16px;
+      width: 1px;
+      opacity: 0.2;
+      background-color: var(--textColor);
+    }
+
+    & .sparkles-icon:hover {
+      animation: vibrate 0.3s linear infinite both;
+    }
+
+    & .header-button {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 20px;
+      opacity: 0.6;
+      cursor: pointer;
+
+      &:hover {
+        opacity: 1;
+      }
+
+      & svg {
+        width: 20px;
+        height: 20px;
+        /* 光晕统一在 .header-container 的 & svg 上给 */
+      }
+    }
+  }
+}
+
+@keyframes vibrate {
+  0% {
+    transform: translate(0);
+  }
+  20% {
+    transform: translate(-1px, 1px);
+  }
+  40% {
+    transform: translate(-1px, -1px);
+  }
+  60% {
+    transform: translate(1px, 1px);
+  }
+  80% {
+    transform: translate(1px, -1px);
+  }
+  100% {
+    transform: translate(0);
+  }
+}
+

@@ -1,0 +1,99 @@
+classDiagram
+    %% ===== 统一 5 分类数据模型（shared/platform-adapter/main/types.ts，已存在） =====
+    class AccountFeedKind {
+        <<enumeration>>
+        daily
+        featured
+        liked
+        playlists
+        radio
+    }
+    class IAccountFeedPage {
+        +boolean available
+        +boolean needLogin
+        +"song|sheet" itemType
+        +Array~IRemoteSong|IRemoteSheetBrief~ items
+        +boolean hasMore
+    }
+    class IPlatformAdapter {
+        +search(keyword, page)
+        +getFeed(kind, limit)
+        +getAccountDailyRecommend(limit)
+        +getAccountFeed(kind, limit) IAccountFeedPage
+    }
+    class WyAdapter {
+        +getAccountFeed(kind, limit) IAccountFeedPage
+        weapiRequest()
+        resolveAccountUid()
+    }
+    class KgAdapter {
+        +getAccountFeed(kind, limit) IAccountFeedPage
+        getAccountDailyRecommend(limit)
+        pickLikedSheet() collection正则
+    }
+    class TxAdapter {
+        +getAccountDailyRecommend(limit)
+        qqApiData_getDaily()
+    }
+
+    %% ===== 汇流层（新增 + 已有） =====
+    class AccountFeedAggregator {
+        <<new renderer/core/account-feed>>
+        +getFeed(kind, limit) IAccountFeedPage
+        -collect(platform, kind)
+        -mergeAcrossPlatforms(pages)
+    }
+    class IFoliaProviderSource {
+        <<interface>>
+        +request(action, params) Promise
+    }
+    class ProviderApi {
+        +resolveProviderPayload(source, action, params, primary)
+        +emptyProviderPayload(action, params)
+        -resolveMergedCollection()
+    }
+    class ProviderSourceRenderer {
+        +resolveAccountFeed(params)
+        +resolveSearch(params)
+        +resolveArtist(params)
+        +resolveExplore(params)
+    }
+    class ProviderBridgeMain {
+        +request(action, params)
+        +handleResponse(payload)
+    }
+
+    %% ===== F 侧消费（folia-src） =====
+    class MelodockProvider {
+        +capabilities
+        +search.searchArtists()
+        +library.getUserPlaylists()
+        +recommendations.getDailySongs()
+        +recommendations.getRecommendedCollections()
+        +explore.getFeed()
+        +catalog.getArtistDetail()
+    }
+    class MelodockTransport {
+        +requestMelodock(action, params)
+    }
+    class MelodockNormalize {
+        +normalizeMelodockSong(raw) UnifiedSong
+        +normalizeMelodockCollection(raw, type)
+        +normalizeMelodockArtists(artists, songId)
+    }
+
+    %% ===== 关系 =====
+    IPlatformAdapter <|.. WyAdapter
+    IPlatformAdapter <|.. KgAdapter
+    IPlatformAdapter <|.. TxAdapter
+    IPlatformAdapter ..> IAccountFeedPage : returns
+    IAccountFeedPage --> AccountFeedKind : kind
+    AccountFeedAggregator --> IPlatformAdapter : getAccountFeed via IPC
+    AccountFeedAggregator --> IAccountFeedPage : merges
+    ProviderBridgeMain ..> IFoliaProviderSource : implements
+    ProviderApi --> IFoliaProviderSource : primary + local
+    ProviderSourceRenderer ..> IFoliaProviderSource : implements
+    ProviderSourceRenderer --> AccountFeedAggregator : accountFeed action
+    MelodockProvider --> MelodockTransport : HTTP /melo/provider/*
+    MelodockProvider --> MelodockNormalize : normalize
+    MelodockTransport ..> ProviderApi : IPC -> resolveProviderPayload

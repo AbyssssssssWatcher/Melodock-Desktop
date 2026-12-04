@@ -1,0 +1,127 @@
+/**
+ * 首页「平台选择器容器」样式（取代原回响入口卡）。
+ *
+ * 关键点：图标条放进 `.home-platform-selector__stage`（**固定高度**），
+ * 图标悬停放大 / 上浮只在该层溢出，撑不高卡片 —— 下方内容不随动画移动。
+ */
+
+.home-platform-selector {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 14px 20px 6px;
+    margin: 4px 0 22px;
+    border: 1px solid var(--dividerColor);
+    border-radius: 16px;
+    /*
+     * 底色 = **主题渐变**（不是纯灰）：这张卡就是原「回响入口卡」的位置，
+     * 常听封面拼贴盖在上面；没有封面时这层渐变兜底。
+     * 浅色 / 深色 / 换主题都跟着走（与 `EchoEntry` 同一套 `--brandSoft` / `--cardTint`）。
+     */
+    background:
+        radial-gradient(120% 180% at 6% 0%, var(--brandSoft) 0%, transparent 58%),
+        var(--cardTint);
+    overflow: visible;
+
+    /* 未登录 / 已登录两态高度一致：避免切换时下方内容跳一下 */
+    &[data-empty="true"] {
+        min-height: 150px;
+        justify-content: center;
+    }
+}
+
+/**
+ * 背景层：封面拼贴的裁切容器。
+ *
+ * 外层 `.home-platform-selector` 必须保持 `overflow: visible`（图标条 Dock 放大要溢出），
+ * 所以拼贴自己再包一层 `overflow: hidden` + 继承圆角，只裁背景、不裁图标。
+ */
+.home-platform-selector__bg {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+/** 图标条 / 登录按钮要压在背景层之上 */
+.home-platform-selector__stage {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 104px;
+    overflow: visible;
+}
+
+/** 复用全站 `.platform-filter` 视觉，只把外边距归零（这里是卡片内居中，不靠 margin auto） */
+.home-platform-selector__rail {
+    margin: 0;
+}
+
+/* 未登录：图标条为空，直接隐藏（但节点保留，see 组件内注释：保证 Dock 放大监听只挂一次） */
+.home-platform-selector__rail[data-empty="true"] {
+    display: none;
+}
+
+/*
+ * MeloDock 图标：**原版完整 App 图标**（`@/assets/imgs/logo.png`，自带紫粉渐变底 + 白色 Md 字形），
+ * 铺满 100% 方块，方块本身透明 —— 这就是「原版的渐变底色」，不要用 CSS 自造渐变或白字形代替。
+ *
+ * 历史（别改回去）：
+ * ① 上一轮改成「实色品牌紫方块 + 从 App 图标抠出的白字形 `logo-mark.png`」——
+ *    那不是原版资源（用户明确要求用项目现有品牌 logo，不要重绘）；
+ * ② 更早的「完整图标按 68% 缩进实色方块」会「小方块套大方块、露紫边」——
+ *    现在方块透明、图标 100% 铺满，没有内外两层。
+ *
+ * ⚠️ hover 变小的根因与修法：`useDockMagnify` 原来把 `.platform-filter--logo` 的
+ * width/height 固定写成 68%~78%，于是 MD 从 100% 被压到 68%（其它平台本来就在 68%，
+ * 只有 MD 掉尺寸）。现在基准由 `--logo-base` 决定，这里声明 `--logo-base: 100`，
+ * Dock 放大时恒为 100%（随方块一起放大），**永不被内联样式压小**。
+ */
+.home-platform-selector__md-logo {
+    /* Dock 放大的基准百分比：完整 App 图标铺满方块，不再内缩 */
+    --logo-base: 100;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+/*
+ * MD 的方块底必须透明：紫粉渐变在 `logo.png` 里，若再铺 `--i-bg` 实色会把渐变盖住，
+ * 也会在图标四周露出一圈实色边。其它平台的方块底仍是各自的品牌色（配合 68% 字形）。
+ *
+ * 只改 `background`，**不要动 `box-shadow`** —— 选中态外环也画在 `.platform-filter--tile`
+ * 的 box-shadow 上，这里覆盖掉会把 MD 的选中环一起抹掉。
+ */
+.platform-filter--item[data-platform="md"] .platform-filter--tile {
+    background: transparent;
+}
+
+.home-platform-selector__login {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 40px;
+    padding: 0 22px;
+    border: none;
+    border-radius: 999px;
+    background: var(--brandColor, #1ed760);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+        transform 160ms ease,
+        box-shadow 160ms ease;
+
+    &:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.16);
+    }
+}

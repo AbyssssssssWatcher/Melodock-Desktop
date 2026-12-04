@@ -1,0 +1,468 @@
+/**
+ * 音源管理一级页样式（P5 改版）。
+ *
+ * 布局硬约束（由 `__tests__/layout-contract.test.ts` 锁定）：
+ * - 页面根 `.source-manager-container`：`overflow: hidden`，页面本身不滚；
+ * - 卡片容器 `.source-manager--cards`：**唯一**滚动区（`overflow-y: auto`），有圆角；
+ * - 卡片两列网格（`grid-template-columns: repeat(2, minmax(0, 1fr))`），
+ *   每张卡宽度约为容器一半；卡片圆角。
+ */
+.source-manager-container {
+    height: 100%;
+    /* `.body-container` 是 flex row：根节点必须自己撑满，而不是按内容宽度收缩 */
+    width: 100%;
+    flex: 1 1 auto;
+    min-width: 0;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding-left: 32px;
+    padding-right: 32px;
+    /* 页面根不滚动，底部留白交给卡片容器（见 .source-manager--cards.page-container） */
+    padding-bottom: 12px;
+}
+
+.source-manager--header {
+    flex: 0 0 auto;
+    margin-bottom: 14px;
+
+    & h1 {
+        margin: 0 0 6px;
+        color: var(--textColor);
+    }
+}
+
+.source-manager--desc {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--wujie-secondaryText, rgba(60, 60, 67, 0.6));
+    max-width: 720px;
+}
+
+/* 「管理按钮卡片」：5 个动作（导入文件 / 平台路由 / 导入文件夹 / 导入链接 / 检查全部更新） */
+.source-manager--actions-card {
+    flex: 0 0 auto;
+    box-sizing: border-box;
+    margin-bottom: 14px;
+    padding: 12px 14px;
+    border: 1px solid var(--dividerColor);
+    border-radius: 16px;
+    background: var(--wujie-surfaceElevated, rgba(255, 255, 255, 0.5));
+}
+
+.source-manager--actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.source-manager--btn {
+    height: 34px;
+    padding: 0 16px;
+    border-radius: 10px;
+    border: 1px solid var(--dividerColor);
+    background: transparent;
+    color: var(--textColor);
+    font-size: 13px;
+    cursor: pointer;
+    transition:
+        background-color 120ms ease,
+        opacity 120ms ease;
+
+    &:hover:not(:disabled) {
+        background: var(--listHoverColor);
+    }
+
+    &:disabled {
+        opacity: 0.5;
+        cursor: default;
+    }
+
+    &.primary {
+        border-color: transparent;
+        background: var(--primaryColor);
+        color: #fff;
+        font-weight: 500;
+
+        &:hover:not(:disabled) {
+            opacity: 0.9;
+        }
+    }
+
+    /**
+     * 强调按钮（W3：平台路由移到第二位后的底色）。
+     *
+     * 视觉与 `.primary` 一致，但语义类独立：`.primary` 表示「主操作」，
+     * `.is-highlight` 只表示「需要用户注意的入口」，后续可单独调整而不互相牵连。
+     */
+    &.is-highlight {
+        border-color: transparent;
+        background: var(--primaryColor);
+        color: #fff;
+        font-weight: 500;
+
+        &:hover:not(:disabled) {
+            opacity: 0.9;
+        }
+    }
+}
+
+.source-manager--error {
+    flex: 0 0 auto;
+    padding: 12px 16px;
+    border-radius: 10px;
+    background: rgba(215, 51, 55, 0.1);
+    color: var(--dangerColor, #d73337);
+    font-size: 13px;
+    margin-bottom: 16px;
+}
+
+/* ===== 卡片容器：唯一滚动区 + 两列网格 ===== */
+.source-manager--cards {
+    flex: 1 1 auto;
+    min-height: 0;
+    box-sizing: border-box;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
+    gap: 14px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    /* 滚动条出现 / 消失不改变卡片宽度（与全仓其它长列表口径一致） */
+    scrollbar-gutter: stable;
+    border: 1px solid var(--dividerColor);
+    border-radius: 16px;
+    background: var(--wujie-surfaceSubtle, rgba(120, 120, 128, 0.06));
+}
+
+/**
+ * 卡片容器同时带 `page-container`（层级导航的滚动记忆会认这个类）：
+ * 这里用复合选择器覆盖 `.page-container` 的全局内边距与 flex 默认值。
+ */
+.source-manager--cards.page-container {
+    flex: 1 1 auto;
+    padding: 14px;
+    /* 播放条是悬浮的：最后一排卡片要能滚到它上面 */
+    padding-bottom: calc(var(--appMusicBarHeight, 110px) + 12px);
+}
+
+.source-manager--empty {
+    grid-column: 1 / -1;
+    padding: 56px 24px;
+    text-align: center;
+    border: 1px dashed var(--dividerColor);
+    border-radius: 16px;
+    color: var(--wujie-tertiaryText, rgba(60, 60, 67, 0.3));
+
+    & p {
+        margin: 0 0 6px;
+
+        &:last-child {
+            margin-bottom: 0;
+        }
+    }
+}
+
+/* ===== 脚本卡片：名称 + 版本 + 操作 ===== */
+.source-card {
+    min-width: 0;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 16px;
+    border: 1px solid var(--dividerColor);
+    border-radius: 14px;
+    background: var(--wujie-surfaceElevated, #fff);
+    cursor: pointer;
+    transition:
+        border-color 140ms ease,
+        background-color 140ms ease,
+        transform 140ms ease;
+
+    &:hover {
+        border-color: var(--primaryColor);
+        background: var(--cardHover, var(--wujie-surfaceElevated, #fff));
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--primaryColor);
+        outline-offset: 2px;
+    }
+
+    &[data-enabled="false"] {
+        opacity: 0.62;
+    }
+
+    &[data-state="error"] {
+        border-color: rgba(215, 51, 55, 0.32);
+    }
+}
+
+.source-card--head {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.source-card--title-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.source-card--name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--textColor);
+}
+
+.source-card--badge {
+    flex: 0 0 auto;
+    font-size: 11px;
+    line-height: 1;
+    padding: 4px 6px;
+    border-radius: 6px;
+    background: var(--wujie-fill-1, rgba(120, 120, 128, 0.24));
+    color: var(--wujie-secondaryText, rgba(60, 60, 67, 0.6));
+
+    &.danger {
+        background: rgba(215, 51, 55, 0.14);
+        color: var(--dangerColor, #d73337);
+    }
+}
+
+/* 右侧操作按钮 / 开关 */
+.source-card--actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.source-act {
+    min-width: 26px;
+    height: 26px;
+    padding: 0 8px;
+    border-radius: 6px;
+    border: 1px solid var(--dividerColor);
+    background: transparent;
+    color: var(--textColor);
+    font-size: 12px;
+    line-height: 1;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition:
+        background-color 140ms ease,
+        color 140ms ease,
+        border-color 140ms ease;
+
+    &:hover:not(:disabled) {
+        background: var(--cardHover);
+        border-color: var(--primaryColor);
+        color: var(--primaryColor);
+    }
+
+    &:disabled {
+        opacity: 0.3;
+        cursor: default;
+    }
+}
+
+.source-act--check:not(:disabled) {
+    min-width: 64px;
+}
+
+/* 胶囊开关 */
+.source-switch {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    width: 38px;
+    height: 22px;
+    cursor: pointer;
+    flex-shrink: 0;
+
+    & input {
+        position: absolute;
+        opacity: 0;
+        width: 0;
+        height: 0;
+    }
+}
+
+.source-switch--slider {
+    position: absolute;
+    inset: 0;
+    border-radius: 999px;
+    background: var(--listActiveColor);
+    transition: background-color 160ms ease;
+
+    &::before {
+        content: "";
+        position: absolute;
+        width: 16px;
+        height: 16px;
+        left: 3px;
+        top: 3px;
+        border-radius: 50%;
+        background: #fff;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+        transition: transform 160ms ease;
+    }
+}
+
+.source-switch input:checked + .source-switch--slider {
+    background: var(--primaryColor);
+
+    &::before {
+        transform: translateX(16px);
+    }
+}
+
+.source-card--error {
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: rgba(215, 51, 55, 0.08);
+    color: var(--dangerColor, #d73337);
+    font-size: 12px;
+    line-height: 1.5;
+    word-break: break-all;
+}
+
+.source-card--foot {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    border-top: 1px solid var(--dividerColor);
+    padding-top: 10px;
+}
+
+.source-card--remove {
+    border: none;
+    background: transparent;
+    color: var(--dangerColor, #d73337);
+    font-size: 12px;
+    cursor: pointer;
+    padding: 4px 8px;
+    border-radius: 6px;
+
+    &:hover {
+        background: rgba(215, 51, 55, 0.1);
+    }
+}
+
+/* ===== 批量导入：进度条 / 结果汇总 ===== */
+.source-manager--batch {
+    flex: 0 0 auto;
+    margin-bottom: 16px;
+    padding: 14px 16px;
+    border-radius: 12px;
+    border: 1px solid var(--dividerColor);
+    background: var(--wujie-surfaceElevated, #fff);
+    box-sizing: border-box;
+}
+
+.source-manager--batch-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 13px;
+    color: var(--textColor);
+
+    & b.ok {
+        color: #48c063;
+    }
+
+    & b.dup {
+        color: var(--wujie-secondaryText, rgba(60, 60, 67, 0.6));
+    }
+
+    & b.bad {
+        color: var(--dangerColor, #d73337);
+    }
+}
+
+.source-manager--bar {
+    margin-top: 10px;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--listActiveColor);
+    overflow: hidden;
+}
+
+.source-manager--bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--primaryColor);
+    transition: width 160ms ease;
+}
+
+.source-manager--batch-close {
+    flex-shrink: 0;
+    border: 1px solid var(--dividerColor);
+    background: transparent;
+    color: var(--textColor);
+    font-size: 12px;
+    padding: 3px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+
+    &:hover {
+        background: var(--listHoverColor);
+    }
+}
+
+.source-manager--batch-note {
+    margin-top: 8px;
+    font-size: 12px;
+    color: var(--wujie-secondaryText, rgba(60, 60, 67, 0.6));
+    line-height: 1.5;
+}
+
+.source-manager--batch-failures {
+    margin: 10px 0 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+
+    & li {
+        display: flex;
+        gap: 10px;
+        font-size: 12px;
+        line-height: 1.5;
+        padding: 6px 10px;
+        border-radius: 8px;
+        background: rgba(215, 51, 55, 0.06);
+        word-break: break-all;
+    }
+}
+
+.source-manager--batch-fname {
+    flex-shrink: 0;
+    font-weight: 500;
+    color: var(--textColor);
+    max-width: 40%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.source-manager--batch-freason {
+    color: var(--dangerColor, #d73337);
+    min-width: 0;
+}

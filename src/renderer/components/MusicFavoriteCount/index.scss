@@ -1,0 +1,35 @@
+/**
+ * 收藏数（红心 + 数字）
+ *
+ * 定位：**跟随收藏按钮的附属信息**，不是独立按钮。
+ * - 数字用次级色小字（默认继承 `--textColor` + 降透明度），不抢歌名的视觉；
+ * - `1em` 的字号体系让调用方只传一个 `size` 就能整体缩放；
+ * - 不加 hover / pointer，因为它是只读数字。
+ */
+.music-favorite-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  line-height: 1;
+  font-size: 12px;
+  /* 次级色：同色系但压暗，避免和歌名/歌手抢注意力 */
+  opacity: 0.62;
+  /* 只读：不出现文本选中光标 */
+  user-select: none;
+  white-space: nowrap;
+
+  & svg {
+    width: 1em;
+    height: 1em;
+    /* 心形跟随文字色（SvgAsset 的 color 走 currentColor） */
+    color: inherit;
+    flex-shrink: 0;
+  }
+
+  & .music-favorite-count--text {
+    /* 数字等宽一点更好读（`5700w+` 里数字和单位不会跳） */
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.2px;
+  }
+}

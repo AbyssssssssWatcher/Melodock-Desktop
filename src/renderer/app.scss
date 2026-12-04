@@ -1,0 +1,323 @@
+.app-container {
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+  /**
+   * 底色用极浅的冷灰渐变，而不是纯白。
+   *
+   * 侧栏/播放条是半透明 + backdrop-filter，纯白底下模糊等于没效果，
+   * 看上去就是"毛玻璃没生效"。给一层有明暗变化的底，玻璃才显形。
+   */
+  /**
+   * 底图用几个柔和的色斑叠出来，而不是纯色。
+   *
+   * 半透明面板 + backdrop-filter 模糊的是「背后的像素」：
+   * 背后是纯色，糊完还是纯色，看起来就是"没效果"。
+   * 有了色斑的明暗过渡，玻璃才有东西可透、可糊。
+   *
+   * 皮肤面板选了纯色背景时，JS 会把 --skinBgGradient 设成 none、
+   * --skinBgColor 设成用户选的色，渐变就整个撤掉。
+   */
+  background-color: var(--skinBgColor, #eef2f8);
+  background-image: var(
+    --skinBgGradient,
+    radial-gradient(900px 620px at 10% 6%, #dbe7ff 0%, rgba(219, 231, 255, 0) 62%),
+    radial-gradient(760px 560px at 92% 10%, #ffe3ee 0%, rgba(255, 227, 238, 0) 58%),
+    radial-gradient(980px 720px at 62% 98%, #dff0ff 0%, rgba(223, 240, 255, 0) 60%)
+  );
+
+  /**
+   * 自定义背景图：铺满整窗、固定不随内容滚动。
+   * 侧栏和内容区各自用「半透明底色 + backdrop-filter」盖在上面，
+   * 两者的不透明度与模糊半径互相独立（--sidebarAlpha/--sidebarBlur vs --contentAlpha/--contentBlur）。
+   */
+  :root[data-has-bg="1"] &::before {
+    content: "";
+    /**
+     * 模糊会把图的边缘一起糊成软边、露出底色，所以往外扩一圈再裁掉。
+     * 扩展量跟着模糊半径走，模糊越大扩得越多。
+     */
+    position: absolute;
+    inset: calc(-2 * var(--skinBgImageBlur, 0px));
+    background-image: var(--bgImage);
+    /* cover + center：按窗口比例自适应，比例不一致时裁掉边缘而不是拉伸变形 */
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    filter: blur(var(--skinBgImageBlur, 0px));
+    pointer-events: none;
+    z-index: 0;
+    overflow: hidden;
+  }
+
+  /**
+   * Folia「播放页透明背景」（桌面壁纸模式）：宿主最外这层必须整条让开。
+   *
+   * 属性由 `pages/main-page/views/folia-view/mode-view` 写到 `document.documentElement`
+   * （`folia-transparent.applyFoliaTransparentAttribute`）：开关打开时为 `1`，
+   * 关闭或退出 Folia 模式时删除 —— 所以这里不依赖 `:has(.folia-mode)`，也不怕
+   * webview 卸载后属性残留（退出时会被清掉，主页背景原样回来）。
+   *
+   * `::before` 要 `display: none`，不能只清 `background-image`：它是独立的绝对定位层，
+   * 只清图片仍会留下 `inset` 扩展 + `blur()` 的空壳（模糊边缘露出一圈半透明色带）。
+   */
+  :root[data-folia-transparent="1"] & {
+    background-color: transparent !important;
+    background-image: none !important;
+
+    &::before {
+      display: none !important;
+    }
+  }
+
+  & > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  /* 侧栏 + 内容列：整体一行，侧栏顶到窗口最左上角 */
+  & .app-body {
+    width: 100%;
+    height: 0;
+    flex: 1;
+    display: flex;
+    position: relative;
+    overflow: hidden;
+  }
+}
+
+.tab-list-container {
+  display: flex;
+  margin-top: 1.2rem;
+  flex-shrink: 0;
+  column-gap: 2.5rem;
+  overflow-x: auto;
+  padding-bottom: 6px;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* 当鼠标悬浮时显示滚动条 */
+  &:hover {
+    &::-webkit-scrollbar {
+      display: block;
+    }
+  }
+
+  & .tab-list-item {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    font-size: 1.1rem;
+    padding: 0 0 0.5rem;
+    outline: none;
+    cursor: pointer;
+    opacity: 0.7;
+    white-space: nowrap;
+    user-select: none;
+
+    &:hover {
+      opacity: 0.9;
+    }
+
+    &[data-headlessui-state="selected"] {
+      font-weight: 600;
+      opacity: 1;
+
+      &::after {
+        content: "";
+        position: absolute;
+        width: 70%;
+        min-width: 2rem;
+        height: 4px;
+        border-radius: 2px;
+        left: 50%;
+        bottom: 0;
+        background-color: var(--primaryColor);
+        transform: translateX(-50%);
+      }
+    }
+  }
+}
+
+.tab-panels-container {
+  flex: 1;
+
+  & .tab-panel-container {
+    height: 100%;
+    outline: none;
+  }
+}
+
+// 动态主题（MeloDock：对齐 QQ音乐 PC 版的配色）
+:root {
+  --primaryColor: #1ed760; // 品牌绿
+  --backgroundColor: #ffffff; // 背景色
+  --dividerColor: rgba(0, 0, 0, 0.06); // 分割线颜色
+  --listEvenColor: rgba(0, 0, 0, 0.02); // 列表背景色（奇数条目）
+  --listHoverColor: rgba(0, 0, 0, 0.04); // 列表悬浮颜色
+  --listActiveColor: rgba(0, 0, 0, 0.08); // 列表选中颜色
+  --textColor: #1a1a1a; // 主文本颜色
+  --maskColor: rgba(0, 0, 0, 0.45); // 遮罩层颜色
+  --shadowColor: rgba(0, 0, 0, 0.12);
+  --placeholderColor: #f2f3f5;
+
+  --successColor: #08a34c;
+  --dangerColor: #ff4d4f;
+  --infoColor: #0a95c8;
+  --linkColor: #0c66fc;
+  --headerTextColor: white;
+  --animate-duration: 300ms !important;
+  --scrollbarWidth: 8px;
+
+  /**
+   * 布局尺寸（--appHeaderHeight / --appMusicBarHeight）统一在
+   * document/styles/variables.scss 里定义，这里不再重复写——
+   * 同一变量写多份时谁后导入谁生效，143px 曾经就被 72px 盖掉。
+   */
+
+  // MeloDock 品牌与布局色（对齐 QQ音乐）
+  --brandColor: #1ed760;
+  --brandSoft: rgba(30, 215, 96, 0.12);
+  --sidebarBg: #f7f7f7;
+  --contentBg: #ffffff;
+  --textSecondary: #808080;
+  --textTertiary: #b3b3b3;
+  --cardHover: #f2f3f5;
+  --surfaceBg: #ffffff;
+  --playerBg: #1b1b1b;
+  --playerAccent: #ffd200; // 播放页的主按钮黄
+
+  /**
+   * 滚动条滑块配色（**浅色**统一来源）。
+   *
+   * 内容页（`pages/main-page/index.scss` 的 `.page-container`）走
+   * `document/styles/base.scss` 的全局 `::-webkit-scrollbar` 规则，颜色取这三个变量；
+   * 侧栏也引用同一组（见下面 `--sidebarScrollbarThumb`）。
+   *
+   * 浅色取值就是侧栏原本在浅色下的观感（`--listActiveColor` = rgba(120,120,128,.18)），
+   * 于是「内容页浅色滚动条对齐侧栏」这件事只靠对齐变量就完成了。
+   *
+   * 深色不在这轮需求里 —— 深色的值原样保留了旧实现（见下面的 `html[data-theme="dark"]`），
+   * 一个像素都没动。
+   */
+  --scrollbarThumb: rgba(120, 120, 128, 0.18);
+  --scrollbarThumbHover: rgba(120, 120, 128, 0.3);
+  --scrollbarThumbActive: rgba(120, 120, 128, 0.42);
+
+  /**
+   * 跟随主题色的卡片底色（回响入口、回响页所有卡片共用）。
+   *
+   * 浅色：主色混进白底 → 比内容底**暗一点**，不再是纯灰白；
+   * 深色：在下面的 `html[data-theme="dark"]` 里用更高比例混进深色卡底 →
+   *       比内容底**亮一点**，主题色（含用户自定义色）都会带进来。
+   */
+  --cardTint: color-mix(in srgb, var(--primaryColor, #2f9bff) 10%, var(--surfaceBg, #ffffff));
+
+  // 基础字体
+  font-size: 13px;
+  color: var(--textColor);
+}
+
+/**
+ * 深色主题的滚动条滑块。
+ *
+ * 用 `html[data-theme="dark"]` 而不是 `@media (prefers-color-scheme: dark)`：
+ * 主题是用户在设置里选的，`core/theme` 会把它写到 `html[data-theme]` 上，
+ * 跟系统偏好未必一致。
+ * 属性选择器的权重 (0,1,1) 高于 `:root` 的 (0,1,0)，无论导入顺序都能覆盖。
+ *
+ * **这里的三个值是旧实现的原文**（`base.scss` 里那三条白色渐变规则），
+ * 刻意保持一字不差：用户这轮只提出「侧栏常驻隐藏改悬停显示」和
+ * 「浅色内容页滚动条对齐侧栏」两件事，深色不在范围内，视觉上不能有任何变化。
+ * 想动深色配色请先跟需求确认，别顺手把它压成 flat 颜色。
+ */
+html[data-theme="dark"] {
+  --scrollbarThumb: linear-gradient(135deg,
+      rgba(255, 255, 255, 0.15) 0%,
+      rgba(255, 255, 255, 0.25) 100%);
+  --scrollbarThumbHover: linear-gradient(135deg,
+      rgba(255, 255, 255, 0.25) 0%,
+      rgba(255, 255, 255, 0.35) 100%);
+  --scrollbarThumbActive: linear-gradient(135deg,
+      rgba(255, 255, 255, 0.35) 0%,
+      rgba(255, 255, 255, 0.45) 100%);
+
+  /* 深色卡片：主色比例拉到 16%，卡片比内容底更亮、且带主题色 */
+  --cardTint: color-mix(in srgb, var(--primaryColor, #ff4d4f) 16%, var(--surfaceBg, #1f1f22));
+}
+
+a {
+  color: var(--linkColor);
+}
+/**
+ * 主页面骨架：左侧栏（顶到窗口最上）+ 右内容列（顶栏 + 页面）
+ *
+ * 之前顶栏是 `.app-container` 的直接子元素、横跨 100vw，
+ * 把侧栏的品牌区压在下面，LOGO 只能在第二行。改成两列后 LOGO 落在左上角。
+ */
+.main-layout {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  overflow: hidden;
+}
+
+.main-column {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  /* 播放条 absolute 定位的参照物 */
+  position: relative;
+
+  & > .body-container {
+    width: 100%;
+    height: 0;
+    flex: 1;
+    display: flex;
+    position: relative;
+    /**
+     * 内容区底色 = 主题底色 × 不透明度。
+     *
+     * `--contentAlpha` 由皮肤面板的「内容卡片透明度」控制（默认 1 = 完全不透明）。
+     * 低于 1 时底下的背景图会透上来。
+     */
+    background: color-mix(
+      in srgb,
+      var(--contentBg, #ffffff) calc(var(--contentAlpha, 1) * 100%),
+      transparent
+    );
+    backdrop-filter: blur(var(--contentBlur, 0px));
+    overflow: hidden;
+  }
+
+  /**
+   * 视图自己的不透明底色必须让开。
+   *
+   * 每个页面根部（.home-view-container / .page-container …）都画了一层
+   * `background: var(--contentBg)`，这层会把背景图整个挡住 ——
+   * 于是「内容卡片透明度」拉了也没反应。
+   * 统一清成透明，透明度交给上面的 .body-container 控制。
+   */
+  & > .body-container > * {
+    background-color: transparent;
+  }
+}
+
+/**
+ * 内容列自己的底色（`--contentBg` × `--contentAlpha`）—— 壁纸模式下也要让开。
+ *
+ * Folia 模式当前在 `MainPage` 里是「早退」渲染（`.main-layout` 根本不挂载），
+ * 这条规则平时命中不到；留着是为了将来若把 Folia 嵌回内容列，透明链路不会半途断掉。
+ */
+:root[data-folia-transparent="1"] .body-container {
+  background: transparent !important;
+}

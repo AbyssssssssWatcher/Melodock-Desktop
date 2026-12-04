@@ -1,0 +1,106 @@
+/**
+ * 导入歌单弹窗样式
+ */
+.modal--import-sheet {
+    width: 460px;
+    max-width: calc(100vw - 48px);
+    border-radius: 16px;
+    padding: 0;
+    overflow: hidden;
+}
+
+.import-sheet--body {
+    padding: 18px 20px 8px;
+}
+
+.import-sheet--input {
+    width: 100%;
+    box-sizing: border-box;
+    height: 42px;
+    padding: 0 14px;
+    border-radius: 10px;
+    border: 1px solid var(--dividerColor);
+    background: var(--backgroundColor);
+    color: var(--textColor);
+    font-size: 14px;
+    outline: none;
+    transition: border-color 120ms ease;
+
+    &::placeholder {
+        color: var(--wujie-tertiaryText, rgba(60, 60, 67, 0.3));
+    }
+
+    &:focus {
+        border-color: var(--primaryColor);
+    }
+
+    &:disabled {
+        opacity: 0.6;
+    }
+}
+
+.import-sheet--tip {
+    margin: 10px 0 0;
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--wujie-tertiaryText, rgba(60, 60, 67, 0.3));
+}
+
+.import-sheet--hint {
+    margin: 10px 0 0;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: rgba(215, 51, 55, 0.1);
+    color: var(--dangerColor, #d73337);
+    font-size: 12px;
+    line-height: 1.5;
+    word-break: break-all;
+}
+
+.import-sheet--actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 14px 20px 18px;
+}
+
+.import-sheet--actions-right {
+    display: flex;
+    gap: 8px;
+}
+
+.import-sheet--btn {
+    height: 36px;
+    padding: 0 18px;
+    border-radius: 10px;
+    border: 1px solid var(--dividerColor);
+    background: transparent;
+    color: var(--textColor);
+    font-size: 13px;
+    cursor: pointer;
+    transition:
+        background-color 120ms ease,
+        opacity 120ms ease;
+
+    &:hover:not(:disabled) {
+        background: var(--listHoverColor);
+    }
+
+    &:disabled {
+        opacity: 0.5;
+        cursor: default;
+    }
+
+    &.primary {
+        border-color: transparent;
+        background: var(--primaryColor);
+        color: #fff;
+        font-weight: 500;
+        min-width: 78px;
+
+        &:hover:not(:disabled) {
+            opacity: 0.9;
+        }
+    }
+}

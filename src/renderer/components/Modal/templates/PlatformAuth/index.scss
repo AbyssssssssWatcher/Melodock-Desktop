@@ -1,0 +1,529 @@
+/**
+ * 平台账号扫码登录弹窗
+ *
+ * 版面照 Folia 桌面版的登录窗口：**772×420 双栏**（左 212 平台列 + 右二维码块与说明），
+ * 窗口右上角带一层平台色的径向渐变，等待出码时二维码块后面有扩散的细圈。
+ *
+ * 几个尺寸不是随手取的：
+ * - 772：Folia 原窗口宽度，窄了左栏放不下「名字 + 状态 + 头像」一整行；
+ * - 200：二维码块边长，里面 176 的码四周留白，手机 30cm 外能扫；
+ * - 212：左栏宽度，正好是 30 记号 + 8 间距 + 名字 + 24 头像。
+ *
+ * 变量全部走主题语义色（`--surfaceBg` / `--dividerColor` / `--textSecondary` …），
+ * 换皮肤时不用改这里；`--pa-tint` 是当前平台的主色，由组件内联设置。
+ */
+
+.modal--platform-auth-container {
+    /* 窗口本体 */
+    position: relative;
+    display: flex;
+    width: min(772px, calc(100vw - 48px));
+    height: 420px;
+    max-height: calc(100vh - 64px);
+    border-radius: 16px;
+    overflow: hidden;
+    background: var(--surfaceBg, #fff);
+    box-sizing: border-box;
+
+    /* 平台色的那一层光：右上角往外散，换平台时跟着换 */
+    &::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background: radial-gradient(
+            62% 120% at 100% 0%,
+            color-mix(in srgb, var(--pa-tint, #8e8e93) 17%, transparent),
+            transparent 72%
+        );
+    }
+
+    /* ---------------- 左栏：一列平台 ---------------- */
+    & .platform-auth--aside {
+        position: relative;
+        z-index: 1;
+        flex: 0 0 212px;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        padding: 10px 8px;
+        box-sizing: border-box;
+        background: var(--sidebarBg, #f7f7f7);
+        box-shadow: inset -1px 0 0 var(--dividerColor);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+
+    & .platform-auth--aside-empty {
+        flex: 1 1 auto;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        padding: 12px;
+        font-size: 12px;
+        line-height: 18px;
+        text-align: center;
+        color: var(--textSecondary);
+    }
+
+    & .platform-auth--row {
+        position: relative;
+        flex: 1 1 0;
+        min-height: 46px;
+        max-height: 68px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        padding: 0 10px;
+        box-sizing: border-box;
+        border: 0;
+        border-radius: 10px;
+        background: transparent;
+        color: var(--textColor);
+        text-align: left;
+        cursor: pointer;
+        font: inherit;
+        transition: background-color 140ms ease;
+
+        &:hover {
+            background: var(--listHoverColor);
+        }
+
+        /* 选中的那一行：左边一道平台色 + 更亮的底 */
+        &[data-chosen] {
+            background: var(--cardHover);
+        }
+    }
+
+    & .platform-auth--row-bar {
+        position: absolute;
+        left: 0;
+        top: 50%;
+        width: 3px;
+        height: 0;
+        border-radius: 999px;
+        transform: translateY(-50%);
+        opacity: 0;
+        transition: height 160ms ease, opacity 160ms ease;
+    }
+
+    & .platform-auth--row[data-chosen] .platform-auth--row-bar {
+        height: 38%;
+        opacity: 1;
+    }
+
+    & .platform-auth--row-text {
+        flex: 1 1 auto;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+    }
+
+    & .platform-auth--row-name {
+        font-size: 13px;
+        font-weight: 500;
+        line-height: 18px;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+
+    & .platform-auth--row-note {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 11.5px;
+        line-height: 16px;
+        color: var(--textTertiary);
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+
+        &[data-tone="warn"] {
+            color: var(--dangerColor, #fc5f5f);
+        }
+    }
+
+    & .platform-auth--row-dot {
+        flex: 0 0 auto;
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--brandColor, #1ed760);
+    }
+
+    & .platform-auth--row-avatar {
+        flex: 0 0 auto;
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        object-fit: cover;
+        background: var(--cardHover);
+        -webkit-user-drag: none;
+    }
+
+    /* ---------------- 右栏 ---------------- */
+    & .platform-auth--main {
+        position: relative;
+        z-index: 1;
+        flex: 1 1 auto;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+    }
+
+    & .platform-auth--head {
+        flex: 0 0 auto;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        height: 54px;
+        padding: 0 16px 0 24px;
+        box-sizing: border-box;
+    }
+
+    & .platform-auth--head-mark {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        overflow: hidden;
+        color: var(--textSecondary);
+    }
+
+    & .platform-auth--head-title {
+        flex: 1 1 auto;
+        min-width: 0;
+        margin: 0;
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--textColor);
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+
+    & .platform-auth--close {
+        flex: 0 0 auto;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 28px;
+        height: 28px;
+        border: 0;
+        border-radius: 8px;
+        background: transparent;
+        color: var(--textSecondary);
+        cursor: pointer;
+        transition: background-color 120ms ease, color 120ms ease;
+
+        &:hover {
+            background: var(--listHoverColor);
+            color: var(--textColor);
+        }
+    }
+
+    & .platform-auth--body {
+        flex: 1 1 auto;
+        min-height: 0;
+        display: flex;
+        align-items: flex-start;
+        gap: 26px;
+        padding: 14px 28px 28px 24px;
+        box-sizing: border-box;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+
+    /* ---------------- 那一块画 ---------------- */
+    & .platform-auth--tile {
+        position: relative;
+        flex: 0 0 auto;
+        display: grid;
+        place-items: center;
+        width: 200px;
+        height: 200px;
+        border-radius: 14px;
+        overflow: hidden;
+        background: var(--cardHover);
+        color: var(--textTertiary);
+
+        &[data-white] {
+            /* 二维码必须落在纯白底上：深色卡片底下扫不出来 */
+            background: #fff;
+            box-shadow: inset 0 0 0 1px var(--dividerColor);
+        }
+
+        &[data-empty] {
+            background: transparent;
+            box-shadow: inset 0 0 0 1px var(--dividerColor);
+        }
+    }
+
+    & .platform-auth--tile-plate {
+        display: grid;
+        place-items: center;
+        width: 88px;
+        height: 88px;
+        border-radius: 50%;
+        background: color-mix(in srgb, var(--textTertiary) 14%, transparent);
+        color: var(--textSecondary);
+
+        &[data-tone="warn"] {
+            background: color-mix(in srgb, var(--warningColor, #e6a23c) 14%, transparent);
+            color: var(--warningColor, #e6a23c);
+        }
+
+        &[data-tone="error"] {
+            background: color-mix(in srgb, var(--dangerColor, #fc5f5f) 13%, transparent);
+            color: var(--dangerColor, #fc5f5f);
+        }
+    }
+
+    & .platform-auth--tile-avatar {
+        width: 96px;
+        height: 96px;
+        border-radius: 50%;
+        object-fit: cover;
+        background: var(--cardHover);
+        -webkit-user-drag: none;
+    }
+
+    & .platform-auth--qr-image {
+        width: 176px;
+        height: 176px;
+        object-fit: contain;
+        /**
+         * ⚠️ 这里必须是 `auto`（平滑），不能是 `pixelated`。
+         *
+         * 判断依据是**缩放方向**：平台返回的是 280px 以上的图，容器 176px 属于**缩小**，
+         * 平滑采样更清晰；`pixelated` 是最近邻降采样，会丢像素、可能毁掉二维码模块。
+         */
+        image-rendering: auto;
+        transition: opacity 160ms ease;
+
+        &[data-dimmed] {
+            opacity: 0.18;
+        }
+    }
+
+    & .platform-auth--qr-mask {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--successColor, #08a34c);
+        pointer-events: none;
+    }
+
+    /* 等待出码：从二维码块往外走的细圈（Folia 的 login-rings）。
+       ⚠️ 定位参照的是 `.platform-auth--main`（不是 body）：body 是滚动容器，
+       挂在它上面的绝对定位会被 `overflow-y: auto` 裁掉。
+       圆心 = 左边距 24 + 块宽一半 100；纵向 = 标题栏 54 + 上边距 14 + 块高一半 100。
+       只有 `[data-ring]`（真的在等平台出码）时才转 —— 平时挂着两圈淡淡的弧会像渲染残留。 */
+    &[data-ring] .platform-auth--body::before,
+    &[data-ring] .platform-auth--body::after {
+        content: "";
+        position: absolute;
+        left: 124px;
+        top: 168px;
+        width: 208px;
+        height: 208px;
+        margin: -104px 0 0 -104px;
+        border-radius: 50%;
+        border: 1px solid var(--pa-tint, #8e8e93);
+        opacity: 0;
+        pointer-events: none;
+        animation: platform-auth-rip 4.2s cubic-bezier(0.25, 0.5, 0.5, 1) infinite;
+    }
+
+    &[data-ring] .platform-auth--body::after {
+        animation-delay: -2.1s;
+    }
+
+    /* ---------------- 说明那一段 ---------------- */
+    & .platform-auth--msg {
+        flex: 1 1 auto;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding-top: 6px;
+    }
+
+    & .platform-auth--headline {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 600;
+        line-height: 24px;
+        color: var(--textColor);
+    }
+
+    & .platform-auth--note {
+        margin: 0;
+        font-size: 13px;
+        line-height: 20px;
+        color: var(--textSecondary);
+        /* 账号 id / 倒计时这类数字用等宽，跳秒时不会整行抖 */
+        font-variant-numeric: tabular-nums;
+    }
+
+    & .platform-auth--methods {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 2px;
+    }
+
+    & .platform-auth--method {
+        height: 28px;
+        padding: 0 12px;
+        border: 0;
+        border-radius: 999px;
+        background: var(--listHoverColor);
+        color: var(--textSecondary);
+        font: inherit;
+        font-size: 12px;
+        cursor: pointer;
+        transition: background-color 140ms ease, color 140ms ease;
+
+        &:hover:not(:disabled) {
+            color: var(--textColor);
+        }
+
+        &[data-active] {
+            background: color-mix(in srgb, var(--pa-tint, #8e8e93) 16%, transparent);
+            color: var(--textColor);
+            font-weight: 500;
+        }
+
+        &:disabled {
+            cursor: default;
+            opacity: 0.6;
+        }
+    }
+
+    & .platform-auth--actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        margin-top: 6px;
+    }
+
+    & .platform-auth--button {
+        height: 32px;
+        padding: 0 16px;
+        border: 0;
+        border-radius: 9px;
+        background: var(--listHoverColor);
+        color: var(--textColor);
+        font: inherit;
+        font-size: 13px;
+        cursor: pointer;
+        transition: transform 120ms ease, filter 140ms ease, background-color 140ms ease;
+
+        &:hover:not(:disabled) {
+            filter: brightness(0.96);
+        }
+
+        &:active:not(:disabled) {
+            transform: scale(0.98);
+        }
+
+        &:disabled {
+            cursor: default;
+            opacity: 0.6;
+        }
+
+        &[data-primary="true"] {
+            /* 主按钮用平台色：和左栏那道色条、窗口那层光是同一个颜色 */
+            background: var(--pa-tint, var(--brandColor, #1ed760));
+            color: #fff;
+            font-weight: 500;
+        }
+    }
+
+    & .platform-auth--link {
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: var(--primaryColor, #1ed760);
+        font: inherit;
+        font-size: 12px;
+        cursor: pointer;
+    }
+
+    /* 纯 CSS 转圈，不引第三方 loading */
+    & .platform-auth--spinner {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        border: 2px solid var(--dividerColor);
+        border-top-color: var(--pa-tint, var(--primaryColor));
+        animation: platform-auth-spin 0.9s linear infinite;
+
+        &[data-size="lg"] {
+            width: 30px;
+            height: 30px;
+            border-width: 2.5px;
+        }
+    }
+}
+
+/* 960 以下：窗口变矮一些，左栏收窄，二维码块缩到 176（码本身不变） */
+@media (max-width: 860px) {
+    .modal--platform-auth-container {
+        height: 380px;
+
+        & .platform-auth--aside {
+            flex-basis: 176px;
+            padding: 8px 6px;
+        }
+
+        & .platform-auth--body {
+            gap: 18px;
+            padding: 8px 20px 20px;
+        }
+
+        & .platform-auth--tile {
+            width: 176px;
+            height: 176px;
+        }
+    }
+}
+
+@keyframes platform-auth-spin {
+    from {
+        transform: rotate(0deg);
+    }
+
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* 等待出码的扩散圈：从二维码块的中心长出去，到 3.4 倍大小才消失。
+   上限比 Folia 的 4.5 小一点：MeloDock 的窗口比它矮，4.5 会有一整道弧跨过整个弹窗。 */
+@keyframes platform-auth-rip {
+    0% {
+        transform: scale(1);
+        opacity: 0;
+    }
+
+    12% {
+        opacity: 0.3;
+    }
+
+    100% {
+        transform: scale(3.4);
+        opacity: 0;
+    }
+}

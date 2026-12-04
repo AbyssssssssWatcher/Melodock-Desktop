@@ -1,0 +1,163 @@
+/**
+ * 首页「回响」入口样式（T45）
+ *
+ * 跟首页其它卡片一样吃主题变量：浅色下是浅灰卡 + 主色光斑，
+ * 深色下自动换成深色卡；主题色只用在小图标和 CTA 上，不做大面积铺色。
+ */
+
+.echo-entry {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    width: 100%;
+    margin: 0 0 30px;
+    padding: 20px 26px;
+    border: 0;
+    border-radius: 20px;
+    overflow: hidden;
+    text-align: left;
+    cursor: pointer;
+    color: var(--textColor);
+    /* 底色跟随主题色：浅色偏暗、深色偏亮（见 app.scss 的 --cardTint） */
+    background:
+        radial-gradient(120% 180% at 6% 0%, var(--brandSoft) 0%, transparent 58%),
+        var(--cardTint);
+    box-shadow: none;
+    transition:
+        transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+        filter 240ms ease;
+
+    &:hover {
+        transform: translateY(-2px);
+        filter: brightness(1.02);
+        box-shadow: none;
+
+        & .echo-entry__cta {
+            background: var(--primaryColor);
+            border-color: var(--primaryColor);
+            color: #fff;
+        }
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--primaryColor);
+        outline-offset: 2px;
+    }
+}
+
+/**
+ * 前三首歌的封面拼贴已经抽到公共组件 `components/EchoCollage`
+ * （首页平台选择器也用它）。卡片这里只保留光斑 / 颗粒 / 文字。
+ */
+
+.echo-entry[data-has-covers="true"] .echo-entry__grain {
+    opacity: 0.16;
+}
+
+.echo-entry__glow {
+    position: absolute;
+    top: -160px;
+    right: 40px;
+    width: 380px;
+    height: 380px;
+    border-radius: 50%;
+    background: radial-gradient(circle, var(--brandSoft) 0%, transparent 62%);
+    opacity: 0.3;
+    pointer-events: none;
+}
+
+.echo-entry__grain {
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(
+        color-mix(in srgb, var(--textColor) 14%, transparent) 1px,
+        transparent 1px
+    );
+    background-size: 20px 20px;
+    opacity: 0.4;
+    mask-image: linear-gradient(90deg, #000 0%, transparent 72%);
+    pointer-events: none;
+}
+
+.echo-entry__main {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.echo-entry__eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--textSecondary);
+
+    & svg {
+        width: 12px;
+        height: 12px;
+        color: var(--primaryColor);
+    }
+}
+
+.echo-entry__title {
+    font-size: 24px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+    color: var(--textColor);
+}
+
+.echo-entry__desc {
+    font-size: 12px;
+    color: var(--textSecondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.echo-entry__side {
+    position: relative;
+    flex-shrink: 0;
+}
+
+.echo-entry__cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 34px;
+    padding: 0 16px;
+    border-radius: 999px;
+    border: 1px solid var(--dividerColor);
+    background: var(--surfaceBg);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--primaryColor);
+    transition:
+        background-color 200ms ease,
+        border-color 200ms ease,
+        color 200ms ease;
+
+    & svg {
+        width: 12px;
+        height: 12px;
+    }
+}
+
+@media (max-width: 900px) {
+    .echo-entry {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 14px;
+    }
+
+    .echo-entry__desc {
+        white-space: normal;
+    }
+}

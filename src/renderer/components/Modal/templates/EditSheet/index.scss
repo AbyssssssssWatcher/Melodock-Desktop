@@ -1,0 +1,220 @@
+.edit-sheet-modal {
+    width: 420px;
+    max-width: calc(100vw - 48px);
+    max-height: 82vh;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    padding: 16px 18px 18px;
+    border-radius: 14px;
+    background: var(--surfaceBg, #fff);
+    color: var(--textColor);
+    box-shadow: 0 18px 50px var(--shadowColor, rgba(0, 0, 0, 0.24));
+}
+
+.edit-sheet-modal--header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 1.05rem;
+    font-weight: 600;
+
+    & button {
+        width: 26px;
+        height: 26px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border: none;
+        border-radius: 50%;
+        background: transparent;
+        color: var(--textSecondary);
+        cursor: pointer;
+
+        &:hover {
+            background: var(--listHoverColor);
+            color: var(--textColor);
+        }
+    }
+}
+
+.edit-sheet-modal--field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 14px;
+    font-size: 12px;
+    color: var(--textSecondary);
+
+    & input,
+    & textarea {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 8px 10px;
+        border: 1px solid var(--dividerColor);
+        border-radius: 8px;
+        background: var(--placeholderColor);
+        color: var(--textColor);
+        font-size: 13px;
+        font-family: inherit;
+        outline: none;
+        resize: vertical;
+
+        &:focus {
+            border-color: var(--primaryColor);
+        }
+
+        &::placeholder {
+            color: var(--textSecondary);
+            opacity: 1;
+        }
+    }
+}
+
+/* 聚合来源右侧的排序 / 移除按钮组 */
+.edit-sheet-modal--source-actions {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+
+    button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+        padding: 0;
+        border: none;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--textSecondary);
+        cursor: pointer;
+
+        &:hover:not(:disabled) {
+            background: var(--cardHover);
+            color: var(--textColor);
+        }
+
+        &:disabled {
+            opacity: 0.32;
+            cursor: default;
+        }
+    }
+}
+
+.edit-sheet-modal--sources {
+    margin-top: 16px;
+    overflow-y: auto;
+}
+
+.edit-sheet-modal--sources-head {
+    margin: 10px 0 6px;
+    font-size: 12px;
+    color: var(--textSecondary);
+}
+
+/*
+ * 聚合形态标记（「聚合为订阅 · 只读」/「聚合为收藏 · 可编辑」）
+ *
+ * 形态在创建时定死，编辑弹窗只**展示**不修改 —— 改形态等于换一种数据承诺
+ * （快照 ↔ 持续同步），应该在新建时决定，而不是在「改个名字」的弹窗里顺手改掉。
+ * 所以这里的标签必须显眼到让用户先看见，再看下面的来源列表。
+ */
+.edit-sheet-modal--mode-tag {
+    margin-left: 8px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--brandSoft, var(--listActiveColor));
+    color: var(--textColor);
+    font-size: 11px;
+}
+
+.edit-sheet-modal--empty {
+    padding: 12px;
+    text-align: center;
+    font-size: 12px;
+    color: var(--textSecondary);
+}
+
+.edit-sheet-modal--source,
+.edit-sheet-modal--add-source {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 8px 10px;
+    margin-bottom: 4px;
+    border: 1px solid var(--dividerColor);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--textColor);
+    font-size: 13px;
+
+    & button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+        padding: 0;
+        border: none;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--textSecondary);
+        cursor: pointer;
+
+        &:hover {
+            background: var(--listHoverColor);
+            color: var(--dangerColor, #e5484d);
+        }
+    }
+}
+
+.edit-sheet-modal--add-source {
+    justify-content: flex-start;
+    cursor: pointer;
+
+    &:hover {
+        background: var(--listHoverColor);
+    }
+}
+
+.edit-sheet-modal--footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 16px;
+}
+
+.edit-sheet-modal--btn {
+    height: 32px;
+    padding: 0 18px;
+    border: 1px solid var(--dividerColor);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--textColor);
+    font-size: 13px;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+        background: var(--listHoverColor);
+    }
+
+    &:disabled {
+        opacity: 0.45;
+        cursor: default;
+    }
+}
+
+.edit-sheet-modal--btn-primary {
+    border-color: transparent;
+    background: var(--primaryColor);
+    color: #fff;
+
+    &:hover:not(:disabled) {
+        background: var(--primaryColor);
+        filter: brightness(0.94);
+    }
+}

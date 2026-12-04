@@ -1,0 +1,10 @@
+{
+  "name": "melo-qq-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MeloDock 内置的 QQ 音乐 API 子进程（@yakult-green-tea/qq-music-api 3.3.6）：只提供 HTTP 服务，数据面由宿主决定是否接",
+  "main": "index.cjs",
+  "dependencies": {
+    "@yakult-green-tea/qq-music-api": "3.3.6"
+  }
+}

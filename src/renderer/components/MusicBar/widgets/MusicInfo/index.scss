@@ -1,0 +1,239 @@
+$width: 258px;
+
+.music-info-outer-container {
+  width: $width;
+  height: 100%;
+  position: relative;
+  overflow: hidden;
+}
+
+.music-info-content-container {
+  position: relative;
+  height: 100%;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  transition: transform 0.3s ease;
+
+  &[data-detail-shown="true"] {
+    transform: translateY(-100%);
+  }
+}
+
+.music-info-operations-container {
+  box-sizing: border-box;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 1rem;
+
+  & div[role='button'] {
+    width: 22px;
+    height: 22px;
+  }
+
+  & .music-info-operation-divider {
+    height: 40%;
+    width: 1px;
+    background: var(--dividerColor);
+  }
+}
+
+// 左边的信息区域
+.music-info-container {
+  box-sizing: border-box;
+  position: relative;
+  display: flex;
+  align-items: center;
+  /**
+   * 用 `100%` 而不是写死 `$width`。
+   *
+   * `.music-info-outer-container` 是播放条里的 flex 项（`flex: 0 1 auto`），
+   * 窗口窄 / 播放条被别的东西挤占时它会**收缩到小于 258px**（实测 209px）。
+   * 写死 258 的容器在那种情况下会以自己的 min-content 为下限撑住（实测 219.3px），
+   * 比父级宽 10px，右端被 `overflow: hidden` 裁掉 —— 正好是评论按钮和它的角标。
+   *
+   * `width: 100%` 让容器永远贴合父级可用宽度，`min-width: 0` 放开自动最小尺寸，
+   * 剩下的宽度冲突全部交给 `.music-info` 里的省略号去消化。
+   */
+  width: 100%;
+  min-width: 0;
+  height: 48px;
+  /* border-right: 1px solid var(--dividerColor); */
+  padding-left: 10px;
+
+  & .open-detail {
+    width: 44px;
+    height: 44px;
+    color: rgba($color: white, $alpha: 0.5);
+    position: absolute;
+    left: 10px;
+    top: 2px;
+    transition: all 200ms linear;
+    opacity: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba($color: #000000, $alpha: 0.5);
+    border-radius: 4px;
+
+    & svg {
+      width: 28px;
+      height: 28px;
+    }
+
+    &:hover {
+      opacity: 1;
+      backdrop-filter: blur(5px);
+    }
+  }
+
+  & .music-cover {
+    width: 44px;
+    height: 44px;
+    object-fit: cover;
+    flex-shrink: 0;
+    border-radius: 4px;
+  }
+
+  /**
+   * 两行两列：第一行歌名、第二行歌手名；右侧一列只放收藏 / 评论按钮。
+   *
+   * 为什么用 grid：歌名与歌手名的右沿**必须正好停在收藏按钮的左沿**，
+   * 而按钮块的宽度会随角标 / 字号变化，不能用写死的 padding 去凑。
+   * `minmax(0, 1fr) auto` 让右列宽度由按钮块自己决定、左列拿走剩下的全部宽度，
+   * 两行文字右沿天然对齐；下限 `0` 同时替代了 flex 的 `min-width: 0`
+   * —— 长歌名不会把整列撑开、把按钮挤出可视区。
+   */
+  & .music-info {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    align-content: space-around;
+    align-items: center;
+    column-gap: 6px;
+    /**
+     * ⚠️ 这里必须是「可伸缩」而不是写死 226px。
+     *
+     * 历史实现是 `width: 226px`（content-box，实际占 226 + 8 右内边距 = 234），
+     * 而父级 `.music-info-container` 的内容盒只有 258 - 10 = 248px 宽，
+     * 封面 44 + 左外边距 10 + 234 = 288px —— 本来就溢出 40px，靠外层
+     * `overflow: hidden` 把右端裁掉「看起来正常」。歌名一长，被裁掉的就是
+     * 收藏 / 评论两颗按钮（用户报的 bug）。
+     *
+     * 现在：宽度由父级剩余空间决定（`flex: 1 1 auto`），`min-width: 0` 让它可以
+     * **收缩到比内容更窄**，多出来的部分交给跑马灯裁切。
+     */
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+    box-sizing: border-box;
+    height: 48px;
+    margin-left: 10px;
+    padding: 8px 8px 8px 0;
+    font-size: 1rem;
+
+    /** 歌名：第一列第一行，超出部分交给 `MarqueeText` 裁切并循环滚动 */
+    & .music-title {
+      grid-column: 1;
+      grid-row: 1;
+      display: flex;
+      align-items: center;
+      min-width: 0;
+      font-size: 1.1rem;
+
+      /* 歌名本身可点开 / 收起播放详情页 */
+      & span {
+        cursor: pointer;
+      }
+    }
+
+    /** 歌手名：第一列第二行，与歌名同宽 */
+    & .music-artist {
+      grid-column: 1;
+      grid-row: 2;
+      display: flex;
+      align-items: center;
+      min-width: 0;
+      width: 100%;
+      opacity: 0.8;
+    }
+
+    /**
+     * 收藏 + 评论：第二列，宽度由内容决定（等价于 `flex: none`）。
+     *
+     * 只要这一块不参与压缩，左侧文字区就只会延伸到它的左沿，
+     * 两颗按钮永远完整可见 —— 这是「歌名不能盖住收藏」的布局保证。
+     */
+    & .music-info-actions {
+      grid-column: 2;
+      grid-row: 2;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      /* 给绝对定位的角标留出向右外溢的空间 */
+      padding-right: 2px;
+      /* 原先整行继承下来的 0.8 透明度，按钮挪出文字区后单独声明以保持一致 */
+      opacity: 0.8;
+    }
+
+    /** 收藏图标 + 右上角角标：wrapper 是角标绝对定位的参照 */
+    & .music-favorite-with-badge {
+      position: relative;
+      display: inline-flex;
+      flex-shrink: 0;
+    }
+
+    /** 评论按钮：角标压在图标右上角并向外溢，容器不能裁切（`CountBadge` 的要求） */
+    & .music-comment-btn {
+      position: relative;
+      overflow: visible;
+    }
+  }
+}
+
+/* 歌名后的评论入口（替代原来的平台标识） */
+.music-comment-btn {
+  /**
+   * 角标是绝对定位的（压在图标右上角、向外溢 3~4px），
+   * 所以这里只保留图标本身的 18px 宽，长度不再随数字增长。
+   */
+  position: relative;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  /* 没有数字时也要保住 18px 的命中区 */
+  width: 18px;
+  min-width: 18px;
+  height: 18px;
+  /**
+   * 间距交给父级 `.music-info-actions` 的 `gap`，这里不再自带左右外边距
+   * （显式写 0 是为了压掉可能从其它容器继承下来的间距）。
+   */
+  margin-left: 0;
+  margin-right: 0;
+  border-radius: 4px;
+  /* 和右侧收藏按钮同一套颜色/透明度，别再单独取色 */
+  color: var(--textColor);
+  opacity: 0.8;
+  cursor: pointer;
+  transition: opacity 120ms ease, color 120ms ease;
+
+  &:hover {
+    opacity: 1;
+    color: var(--primaryColor);
+  }
+}
+
+/**
+ * 播放条上的评论按钮（22×22 那颗）。
+ *
+ * 角标需要相对它定位；尺寸由上面 `.music-info-operations-container div[role='button']`
+ * 的 22×22 统一管，这里只补定位与「别裁掉角标」。
+ */
+.music-info-operations-container .music-info-op-comment {
+  position: relative;
+  overflow: visible;
+}

@@ -1,0 +1,256 @@
+/**
+ * 刷歌页底部「播放队列」弹层（见 `queue-sheet.tsx`）。
+ *
+ * ## 坐标系
+ *
+ * 弹层是 `.shuffle-view`（`container-type: size`）的后代，所以这里的 `u()`
+ * 与 `index.scss` / `comment-sheet.scss` 是同一套：`u(24)` = 640 画布上的 24px。
+ *
+ * ## 尺寸
+ *
+ * `height: 62%`：比评论弹层（50%）高一点 —— 队列要一屏看到更多已加载的歌，
+ * 这正是「验证无限加载」的诉求。宽度与页面等宽。
+ *
+ * ## 层级
+ *
+ * 遮罩 50 / 弹层 51：与评论弹层同层（两者不会同时打开）。
+ */
+
+@use "sass:math";
+
+/**
+ * 图纸像素 → `cqw`（与 index.scss 的 u() 同一套）。
+ *
+ * @param $px 640 画布上的像素值（可负）
+ * @returns 带 `cqw` 单位的长度
+ */
+@function u($px) {
+  @return math.div($px, 640) * 100cqw;
+}
+
+/* ------------------------------------------------------------- 遮罩 */
+
+.shuffle-queue-sheet--mask {
+  /* fixed 的 containing block 是 `.shuffle-view`（container-type: size） */
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(0, 0, 0, 0.12);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 320ms cubic-bezier(0.32, 0.72, 0, 1);
+  /* 遮罩绝不是拖窗区：点空白处必须能关 */
+  -webkit-app-region: no-drag;
+
+  &[data-open="true"] {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+/* ------------------------------------------------------------- 弹层 */
+
+.shuffle-queue-sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 62%;
+  z-index: 51;
+
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+
+  /* 配色跟随应用主题（`core/theme` 写在 `html` 上的通用 token） */
+  background: var(--surfaceBg, #fff);
+  color: var(--textColor);
+  border-radius: u(18) u(18) 0 0;
+  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.18);
+
+  /* 收起：整块沉到画布外，不裁边 */
+  transform: translateY(100%);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform 320ms cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 240ms ease;
+
+  -webkit-app-region: no-drag;
+
+  &[data-open="true"] {
+    transform: translateY(0);
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+/* 顶部一行：标题 + 条数 + 关闭 */
+.shuffle-queue-sheet--header {
+  flex-shrink: 0;
+  display: flex;
+  align-items: baseline;
+  gap: u(8);
+  padding: u(18) u(20) u(10);
+  border-bottom: 1px solid var(--dividerColor, rgba(0, 0, 0, 0.06));
+}
+
+.shuffle-queue-sheet--title {
+  font-size: u(17);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.shuffle-queue-sheet--total {
+  font-size: u(11.5);
+  opacity: 0.5;
+  font-variant-numeric: tabular-nums;
+}
+
+.shuffle-queue-sheet--close {
+  margin-left: auto;
+  align-self: center;
+  width: u(28);
+  height: u(28);
+  padding: 0;
+  border: none;
+  border-radius: u(6);
+  background: transparent;
+  color: inherit;
+  font-size: u(22);
+  line-height: 1;
+  opacity: 0.55;
+  cursor: pointer;
+  transition: opacity 120ms ease, background-color 120ms ease;
+
+  &:hover {
+    opacity: 1;
+    background: var(--listHoverColor, rgba(0, 0, 0, 0.06));
+  }
+}
+
+/* 可滚动区：整份队列 */
+.shuffle-queue-sheet--scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: u(6) u(10) u(14);
+}
+
+.shuffle-queue-sheet--empty {
+  margin: 0;
+  padding: u(40) 0;
+  text-align: center;
+  font-size: u(14);
+  opacity: 0.5;
+}
+
+/* --------------------------------------------------------------- 一行 */
+
+.shuffle-queue-sheet--row {
+  display: flex;
+  align-items: center;
+  gap: u(10);
+  width: 100%;
+  padding: u(7) u(8);
+  border: none;
+  border-radius: u(10);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+
+  &:hover {
+    background: var(--listHoverColor, rgba(0, 0, 0, 0.06));
+  }
+
+  /* 正在播放：底色 + 高亮色 */
+  &[data-active="true"] {
+    background: var(--listHoverColor, rgba(0, 0, 0, 0.06));
+    color: var(--primaryColor, #e23b6c);
+  }
+}
+
+/* 序号 / 正在播放小图标 */
+.shuffle-queue-sheet--index {
+  flex: 0 0 auto;
+  width: u(22);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: u(12);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.55;
+
+  svg {
+    width: u(14);
+    height: u(14);
+  }
+}
+
+.shuffle-queue-sheet--row[data-active="true"] .shuffle-queue-sheet--index {
+  opacity: 1;
+}
+
+/* 封面 */
+.shuffle-queue-sheet--cover {
+  flex: 0 0 auto;
+  width: u(38);
+  height: u(38);
+  border-radius: u(8);
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.06);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  svg {
+    width: u(18);
+    height: u(18);
+    opacity: 0.5;
+  }
+}
+
+/* 歌名 + 歌手 */
+.shuffle-queue-sheet--meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: u(3);
+}
+
+.shuffle-queue-sheet--song-title {
+  font-size: u(14);
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shuffle-queue-sheet--artist {
+  font-size: u(11.5);
+  line-height: 1.2;
+  opacity: 0.55;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 时长 */
+.shuffle-queue-sheet--duration {
+  flex: 0 0 auto;
+  font-size: u(11.5);
+  opacity: 0.5;
+  font-variant-numeric: tabular-nums;
+}

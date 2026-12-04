@@ -1,0 +1,160 @@
+/**
+ * 刷歌页底部评论弹层。
+ *
+ * ## 坐标系
+ *
+ * 弹层是 `.shuffle-view`（`container-type: size`）的后代，所以这里的 `u()`
+ * 与 `index.scss` 里那份是同一套：`u(24)` = 640 画布上的 24px。
+ * 独立文件必须自己定义一份 —— 为了一个 3 行的函数去抽 `_functions.scss`
+ * 小题大做（而且那会把 `index.scss` 的私有约定变成公共 API）。
+ *
+ * ## 尺寸
+ *
+ * `height: 50%`：画布 960 的一半 = 480，宽度与页面等宽。
+ * 用百分比而不是 `u(480)`：弹层的包含块就是画布，两者等价，但 `50%` 在
+ * 未来画布比例变化时不会写死。
+ *
+ * ## 层级
+ *
+ * 遮罩 50 / 弹层 51：高于「更多」菜单（40/41），低于临时调参抽屉（60）——
+ * 调参时本来就是一边调一边看页面，被抽屉压住是可以接受的。
+ */
+@use "sass:math";
+
+/**
+ * 图纸像素 → `cqw`（与 index.scss 的 u() 同一套）。
+ *
+ * @param $px 640 画布上的像素值（可负）
+ * @returns 带 `cqw` 单位的长度
+ */
+@function u($px) {
+  @return math.div($px, 640) * 100cqw;
+}
+
+/* ------------------------------------------------------------- 遮罩 */
+
+.shuffle-comment-sheet--mask {
+  /* fixed 的 containing block 是 `.shuffle-view`（container-type: size） */
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  /* 极淡黑：半屏弹层已经挡了一半视野，遮罩再重就闷了 */
+  background: rgba(0, 0, 0, 0.12);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 320ms cubic-bezier(0.32, 0.72, 0, 1);
+  /* 遮罩绝不是拖窗区：点空白处必须能关 */
+  -webkit-app-region: no-drag;
+
+  &[data-open="true"] {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+/* ------------------------------------------------------------- 弹层 */
+
+.shuffle-comment-sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 50%;
+  z-index: 51;
+
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+
+  /**
+   * 配色跟随应用主题（`core/theme` 写在 `html` 上的通用 token）。
+   * 不能用 `--shuffle-*`：那套是固定深色，浅色主题下会变成黑底。
+   */
+  background: var(--surfaceBg, #fff);
+  color: var(--textColor);
+  border-radius: u(18) u(18) 0 0;
+  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.18);
+
+  /* 收起：整块沉到画布外，不裁边（圆角和高光一起滑走） */
+  transform: translateY(100%);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform 320ms cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 240ms ease;
+
+  /* 整层不是拖窗区，否则拖评论会变成拖窗口 */
+  -webkit-app-region: no-drag;
+  /* 允许选中评论文字（根节点是 user-select: none） */
+  user-select: text;
+
+  &[data-open="true"] {
+    transform: translateY(0);
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+/* 顶部一行：评论 + 总数 + 关闭 */
+.shuffle-comment-sheet--header {
+  flex-shrink: 0;
+  display: flex;
+  align-items: baseline;
+  gap: u(8);
+  padding: u(18) u(20) u(10);
+  border-bottom: 1px solid var(--dividerColor, rgba(0, 0, 0, 0.06));
+}
+
+.shuffle-comment-sheet--title {
+  font-size: u(17);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.shuffle-comment-sheet--total {
+  font-size: u(11.5);
+  opacity: 0.5;
+}
+
+.shuffle-comment-sheet--close {
+  margin-left: auto;
+  align-self: center;
+  width: u(28);
+  height: u(28);
+  padding: 0;
+  border: none;
+  border-radius: u(6);
+  background: transparent;
+  color: inherit;
+  font-size: u(22);
+  line-height: 1;
+  opacity: 0.55;
+  cursor: pointer;
+  transition: opacity 120ms ease, background-color 120ms ease;
+
+  &:hover {
+    opacity: 1;
+    background: var(--listHoverColor, rgba(0, 0, 0, 0.06));
+  }
+}
+
+/* 可滚动区：列表 + 底部加载器 */
+.shuffle-comment-sheet--scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  /* 滚到边界不把滚动传给后面的页面（虽然 onWheel 已经拦了，触摸板惯性要靠它） */
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+
+  /**
+   * 评论文字的字号跟着画布缩放。
+   *
+   * `CommentList` 内部一律用 `em`（见其 scss 的说明），面板里根字号是 1rem；
+   * 这里按画布给 u(15)（640 画布下约等于面板的 13px 观感），列表内的
+   * 头像 / 间距保持 px —— 那些是几像素级别的细节，画布缩放时无所谓。
+   */
+  & .comment-list {
+    font-size: u(15);
+  }
+}

@@ -1,0 +1,179 @@
+/**
+ * 评论列表（面板 + 刷歌页评论弹层共用）。
+ *
+ * ## 尺寸一律用 `em`（相对 `.comment-list` 的 `font-size`）
+ *
+ * 面板里根字号是应用默认的 `1rem`（约 16px），弹层里由 `comment-sheet.scss`
+ * 按画布比例覆写（`u(15)` 之类）。用 `rem` 的话弹层里的字号不会跟着画布缩放，
+ * 用 `em` 才能做到「面板原样、弹层等比」。
+ *
+ * ## 配色走两个局部变量
+ *
+ * `--comment-fg` 是正文色，`--comment-retry` 是「点击重试」的强调色。
+ * `tone="dark"` 时整组换成浅色 —— 深色底上 `var(--textColor)` 是黑的，看不见。
+ */
+.comment-list {
+  --comment-fg: var(--textColor);
+  --comment-retry: var(--primaryColor);
+
+  font-size: 1rem;
+  color: var(--comment-fg);
+}
+
+.comment-list[data-tone="dark"] {
+  --comment-fg: rgba(255, 255, 255, 0.9);
+  --comment-retry: rgba(255, 255, 255, 0.92);
+}
+
+.comment-list--header {
+  margin: 24px 16px 8px;
+  font-size: 1.2em;
+  font-weight: 600;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+
+  /* 评论总数：跟在标题后面，次级色小字，别抢标题 */
+  & .comment-list--header-total {
+    font-size: 0.8rem;
+    font-weight: 400;
+    opacity: 0.55;
+  }
+}
+
+.comment-list--body {
+  margin-bottom: 16px;
+}
+
+/**
+ * 排序切换条（最热 / 最新）。
+ *
+ * 右对齐、轻量胶囊：它是列表的次要操作，不能比评论正文更抢眼。
+ * 选中态用主题色淡底 + 加粗（`color-mix` 的项目内已有用法），
+ * `tone="dark"` 下同样成立 —— 底色由 `--comment-fg` 混出来，不写死黑/白。
+ */
+.comment-list--sort {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  margin: 0 16px 4px;
+
+  & .comment-list--sort-item {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--comment-fg);
+    font-size: 0.85em;
+    padding: 4px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+    opacity: 0.55;
+    transition: opacity 0.15s ease, background-color 0.15s ease;
+
+    &:hover {
+      opacity: 0.85;
+    }
+
+    &[data-active="true"] {
+      opacity: 1;
+      font-weight: 600;
+      background: color-mix(in srgb, var(--comment-fg) 12%, transparent);
+    }
+  }
+}
+
+/**
+ * 空态 / 错误态提示。
+ *
+ * 「无法获取评论」和「暂无评论」共用这一块：区别在文案，不在样式 ——
+ * 用户读到的是「平台没有」「平台给不出来」这两件不同的事。
+ */
+.comment-list--placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 56px 16px;
+  font-size: 1em;
+  opacity: 0.6;
+
+  & .comment-list--placeholder-retry {
+    font-size: 0.85em;
+    color: var(--comment-retry);
+    opacity: 0.9;
+    cursor: pointer;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+}
+
+/* 翻页失败：只提示底部这一条，上面的评论照常显示 */
+.comment-list--page-error {
+  padding: 12px 16px;
+  text-align: center;
+  font-size: 0.9em;
+  color: var(--comment-retry);
+  opacity: 0.85;
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.comment-list--item-container {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  & .comment-title-container {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 1.1em;
+
+    & .avatar {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+    }
+
+    & span {
+      user-select: auto;
+    }
+  }
+
+
+  & .comment-body-container {
+    padding-left: 40px;
+    user-select: text;
+    cursor: text;
+    line-height: 1.5em;
+
+  }
+
+  & .comment-operations-container{
+    display: flex;
+    justify-content: space-between;
+    padding-left: 40px;
+    opacity: 0.7;
+
+    & .thumb-up {
+      display: flex;
+      align-items: center;
+
+      & svg {
+        width: 1.1em;
+        height: 1.1em;
+      }
+      & span {
+        margin-left: 4px;
+      }
+    }
+  }
+
+
+}

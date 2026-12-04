@@ -1,0 +1,215 @@
+/**
+ * 「更多」按钮 + 弹出菜单（见 `more-menu.tsx`）。
+ *
+ * ## 坐标系
+ *
+ * 与 `index.scss` 的 `u()` 是**同一套**（640 画布 → `cqw`，基准是 `.shuffle-view`
+ * 上的 `container-type: size`）。抽成公共 partial 不值得：只有两行函数体，
+ * 抽出去反而要把 `$canvas-width` 一起搬走、多一条 `@use`，换来的只是「少抄两个
+ * 函数」。代价是改画布宽度要改三处，已在这里写明。
+ *
+ * ## 为什么这些层是 `position: fixed`
+ *
+ * `.shuffle-view` 的 `container-type: size` 带出 `contain: layout`，使它成为
+ * **所有 fixed 后代**的包含块。于是 `position: fixed` 在这里不是「相对视口」，
+ * 而是「相对画布」—— 正是这三个层要的基准。
+ *
+ * 为什么不用 `absolute`：这个组件很可能被挂进 `.shuffle-view--actions`（它的
+ * 自然位置就是功能行第 5 格），而那一行是 `position: absolute` + `z-index: 3`，
+ * absolute 会以它为包含块 —— 菜单会整体偏 x+32 / y+96，落到封面中间。
+ * fixed 对两种挂法都成立（不受中间 positioned 祖先影响），所以统一 fixed。
+ *
+ * ## 几何（全部是 640 × 960 图纸上的像素）
+ *
+ * 功能行（`index.scss` 的 `.shuffle-view--actions`）：
+ * ```
+ *   left 32 ┬ 82 ┬ 10 ┬ 82 ┬ 10 ┬ 82 ┬ 10 ┬ 82 ┬ 10 ┬ 82 ┬ 10 ┬ 82 ┐   bottom 96，高 36
+ *           └喜欢┘    └不喜欢┘   └评论┘    └队列┘    └音量┘    └更多┘ ← 第 6 格左沿 492
+ * ```
+ *
+ * - 按钮：`left: u(492)`（= 32 + 5 × (82 + 10)）、`bottom: u(96)`（= 功能行 bottom），
+ *   36 × 36 由 `.shuffle-view--action` 给；
+ * - 菜单：`bottom: u(140)`（= 功能行 bottom 96 + 行高 36 + 间隙 8）、
+ *   `left: u(492)`（与第 6 格左沿对齐，菜单从图标下方展开）。
+ *
+ * ⚠️ 这三个数字与 `index.scss` 的功能行几何是**一套**：改槽位宽 / 间距 / 行 bottom
+ * 任何一项都要同步这里。
+ */
+
+@use "sass:math";
+
+/**
+ * 图纸像素 → `cqw`（与 `index.scss` 的 `u()` 同一套，见文件头）。
+ *
+ * @param $px 640 画布上的像素值
+ * @returns 带 `cqw` 单位的长度
+ */
+@function u($px) {
+  @return math.div($px, 640) * 100cqw;
+}
+
+/* ------------------------------------------------------ 触发按钮（第 5 格） */
+
+/**
+ * `border-box` 基线（本组件的三块层 + 所有后代 + 伪元素）。
+ *
+ * 画布坐标只在 `border-box` 下成立（菜单 `width: u(180)` 配 `padding: u(6)`、
+ * 菜单项 `height: u(36)` 配左右 `padding: u(10)`）。项目没有全局 reset，
+ * 所以每个组件的根节点自己声明一次。
+ *
+ * ⚠️ 写成**平铺选择器组**而不是嵌进下面每块：Sass 1.83 起「嵌套规则之后还有
+ * 声明」会打 `mixed-decls` 弃用警告，平铺在最前面就不会。
+ */
+.shuffle-more--trigger,
+.shuffle-more--trigger *,
+.shuffle-more--trigger *::before,
+.shuffle-more--trigger *::after,
+.shuffle-more--mask,
+.shuffle-more,
+.shuffle-more *,
+.shuffle-more *::before,
+.shuffle-more *::after {
+  box-sizing: border-box;
+}
+
+/**
+ * 只补**定位**，尺寸 / 命中区 / 圆角 / hover / `no-drag` 全部继承
+ * `.shuffle-view--action`（`index.scss`）—— 与另外五颗图标按钮保持同一套视觉。
+ *
+ * `z-index: 3` 与功能行同层（它不是那一行的子元素了，得自己抬上来，
+ * 否则会被 `.shuffle-view--shade`（z-index 2）盖住）。
+ *
+ * ⚠️ 选择器必须写成 `.shuffle-view--action.shuffle-more--trigger`（两个类），
+ * 不能只写 `.shuffle-more--trigger`：`index.scss` 给 `.shuffle-view--action`
+ * 加了 `position: relative`（数字角标的定位参照），两者同为单类选择器时
+ * 谁在样式表后面谁生效 —— 实测被压成 relative 之后，按钮按文档流排在画布顶部、
+ * 再被 `bottom: u(96)` 顶到视口外（y = −112），看起来像「更多按钮消失了」。
+ */
+.shuffle-view--action.shuffle-more--trigger {
+  position: fixed;
+  left: u(492);
+  bottom: u(96);
+  z-index: 3;
+  /**
+   * 页面二的功能行整行 `opacity: 0`（`index.scss` 的 `[data-page="2"]` 规则），
+   * 但这颗按钮已经不在那一行里了，得自己跟着淡出 —— 否则页面二右下角会孤零零
+   * 浮着一颗「更多」，下面还压着全屏歌词。
+   *
+   * 淡出时长与功能行的 `transition: opacity 240ms` 对齐。
+   */
+  transition: color 0.15s ease, transform 0.15s ease, opacity 240ms ease;
+}
+
+.shuffle-view[data-page="2"] .shuffle-more--trigger {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/**
+ * 菜单展开时按钮保持高亮：遮罩是**透明**的，按钮仍然看得见，用户需要一眼确认
+ * 「这个菜单是从这颗按钮出来的」（`.shuffle-view--action:hover` 只在鼠标停留时提亮）。
+ */
+.shuffle-more--trigger[data-open="true"] {
+  color: #ffffff;
+}
+
+/* ---------------------------------------------------------------- 遮罩 */
+
+/**
+ * 铺满画布的透明遮罩：点任意空白处关闭菜单。
+ *
+ * `z-index: 40` 与 `.shuffle-view--menu-mask`（刷歌档位菜单）同层，
+ * 但两者不会同时打开（顶栏菜单与「更多」菜单互不感知，实际使用中不会并开）。
+ *
+ * `no-drag` 是**必须**的：这层盖住整页，若是可拖拽区，点空白就变成拖动窗口
+ * （与 `--menu-mask` 同一个坑）。
+ */
+.shuffle-more--mask {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: transparent;
+  -webkit-app-region: no-drag;
+}
+
+/* ---------------------------------------------------------------- 菜单 */
+
+/**
+ * 菜单面板：图标下方展开，180 宽、5 行 36 高 + 上下 6 内边距 = 192 高。
+ *
+ * `z-index: 41` 高于遮罩（40）、功能行（3）与调参胶囊（60）——
+ * 胶囊会盖住菜单顶部一小块，这是**可以接受**的：胶囊是临时调试工具，
+ * 最终会连同 `tune-*` 一起删掉。
+ *
+ * 深底 + 大阴影：菜单要压在封面 / 歌词都能读得清的地方，0.97 的不透明度
+ * 是为了不让底下的封面色透上来（透上来会显得脏），投影负责把它「抬」起来。
+ */
+.shuffle-more {
+  position: fixed;
+  bottom: u(140);
+  left: u(492);
+  width: u(180);
+  z-index: 41;
+  display: flex;
+  flex-direction: column;
+  padding: u(6);
+  border-radius: u(12);
+  background: rgba(28, 28, 32, 0.97);
+  box-shadow: u(0) u(12) u(32) rgba(0, 0, 0, 0.45);
+  /* 菜单里全是可点项，绝不能被当成拖窗热区 */
+  -webkit-app-region: no-drag;
+}
+
+/**
+ * 一行菜单项：图标 16 + 间距 10 + 文字 13，整行 36 高。
+ *
+ * 禁用态的**不透明度压到 0.38 但不改文字色**：这里禁用是「当前平台不支持 /
+ * 已下载」，不是「不可用功能」，用灰色文字容易被读成「坏了」；降透明度只是
+ * 让它退到背景里，配合 `title` 说明原因。
+ */
+.shuffle-more--item {
+  -webkit-app-region: no-drag;
+  display: flex;
+  align-items: center;
+  gap: u(10);
+  width: 100%;
+  height: u(36);
+  padding: 0 u(10);
+  border: none;
+  border-radius: u(8);
+  background: transparent;
+  color: rgba(255, 255, 255, 0.9);
+  font-size: u(13);
+  line-height: 1;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+
+  &:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.1);
+  }
+
+  &:disabled {
+    opacity: 0.38;
+    cursor: default;
+  }
+
+  /**
+   * 图标 16 画布 px（比功能行的 20 小一号：菜单里图标是辅助，文字才是主角）。
+   * TSX 里不传 `size` —— `SvgAsset` 的 size 是内联 style，会压过这条。
+   */
+  svg {
+    flex: 0 0 auto;
+    width: u(16);
+    height: u(16);
+  }
+
+  /* 文字超长时在自己的行内省略，绝不把 180 宽的菜单撑开 */
+  span {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}

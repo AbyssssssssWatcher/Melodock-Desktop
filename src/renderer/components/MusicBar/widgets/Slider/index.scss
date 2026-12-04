@@ -1,0 +1,6 @@
+/**
+ * 进度条样式统一写在 `MusicBar/index.scss` 的 `.music-bar--progress` 里。
+ *
+ * 这里保留空文件是因为组件里仍有 `import "./index.scss"`，
+ * 删掉会报模块找不到。
+ */

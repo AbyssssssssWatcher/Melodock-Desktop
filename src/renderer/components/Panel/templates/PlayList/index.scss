@@ -1,0 +1,217 @@
+/**
+ * 播放队列面板样式
+ *
+ * ⚠️ `$queue-row-height` 必须和 `index.tsx` 的 `ROW_HEIGHT_REM * rem` 相等。
+ * 虚拟列表用 JS 常量算总高度和可见区间，样式负责真实渲染高度 —— 两边不一致
+ * 就会出现「滚动条长度不对 / 滚到底有空白」，而且队列越长越明显。
+ */
+$queue-row-height: 4rem;
+$queue-cover-size: 36px;
+
+.playlist--header {
+  box-sizing: border-box;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding-left: 14px;
+  padding-right: 14px;
+  margin-top: 12px;
+
+  & .playlist--title {
+    font-size: 1.2rem;
+    font-weight: 600;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
+
+/* 「定位到播放」+「清空」：成组靠右，「定位」在「清空」左侧 */
+.playlist--header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/*
+ * 「定位到播放」：不是主操作，用 normalButton 的胶囊但更淡一档；
+ * 禁用时整体降透明度并吃掉鼠标事件（`cursor: default` 让人知道点不动）。
+ */
+.playlist--locate {
+  &[data-disabled="true"] {
+    opacity: 0.4;
+    cursor: default;
+    pointer-events: none;
+  }
+}
+
+.playlist--music-list-container {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.playlist--music-list-scroll {
+  position: relative;
+  width: 100%;
+  outline: none;
+}
+
+.playlist--divider {
+  width: 100%;
+  height: 1px;
+  background-color: var(--dividerColor);
+  margin-top: 12px;
+  margin-bottom: 0;
+}
+
+.play-list--music-item-container {
+  /* 宽度跟着面板走（浮动模式是 340px，写死 460px 会让行溢出） */
+  width: 100%;
+  height: $queue-row-height;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-left: 14px;
+  padding-right: 14px;
+  box-sizing: border-box;
+
+  &[data-active="true"] {
+    background: var(--listActiveColor);
+  }
+
+  /* 正在播放的那一行左侧留一道强调色，和歌单列表的「当前曲目」观感对齐 */
+  &[data-playing="true"] .playlist--cover {
+    box-shadow: 0 0 0 2px var(--primaryColor);
+  }
+
+  /*
+   * 封面：与歌单列表 `.music-list-title--cover` 完全同尺寸（36px / 圆角 6px）。
+   * `flex: none` 是必须的 —— 否则长歌名会把封面压扁。
+   */
+  & .playlist--cover {
+    flex: none;
+    width: $queue-cover-size;
+    height: $queue-cover-size;
+    border-radius: 6px;
+    overflow: hidden;
+    background-color: var(--placeholderColor);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    & img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    & svg {
+      width: 16px;
+      height: 16px;
+      opacity: 0.45;
+      color: var(--textSecondary);
+    }
+  }
+
+  /* 歌名 + 作者上下两行；`min-width: 0` 让省略号真的生效 */
+  & .playlist--text-group {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    min-width: 0;
+    flex: 1;
+  }
+
+  & .playlist--title {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 13.5px;
+    line-height: 1.25;
+  }
+
+  /* 作者：小一号 + 次级色（与歌单列表一致） */
+  & .playlist--artist {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 11.5px;
+    line-height: 1.2;
+    color: var(--textSecondary);
+  }
+
+  /*
+   * 行尾三个操作：**常显**，不做 hover 淡入。
+   * 队列是操作密集的地方（听完就删、顺手收藏），藏起来要多一次悬停动作。
+   */
+  & .playlist--ops {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex-shrink: 0;
+  }
+
+  & .playlist--op {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--textSecondary);
+    transition: background-color 0.12s ease, color 0.12s ease;
+
+    &:hover {
+      background: var(--cardHover);
+      color: var(--textColor);
+    }
+  }
+
+  /* 删除是按钮；清掉浏览器默认样式，让它的盒子和另外两个图标一致 */
+  & .playlist--op-btn {
+    padding: 0;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  &:nth-child(even) {
+    background-color: rgba($color: #000000, $alpha: 0.05);
+  }
+
+  &:hover {
+    background: var(--listHoverColor);
+  }
+}
+
+/**
+ * 面板磨砂玻璃
+ *
+ * 只作用于**浮动面板本体**（`.components--panel-base-content`），
+ * 不碰 `Base` 的遮罩层 —— 遮罩是盖住整页的那层，改了会连带影响其它面板。
+ *
+ * 之所以能用 `[data-floating="true"]` 限定：目前只有播放队列走浮动模式。
+ *
+ * 深色走黑透、浅色走白透，靠 `html[data-theme]` 区分 —— **不能用
+ * `@media (prefers-color-scheme: dark)`**，应用主题是用户选的，跟系统偏好未必一致
+ * （这个坑在 base.scss 里已经踩过一次）。
+ */
+#components--panel-base-container[data-floating="true"] .components--panel-base-content {
+    background-color: rgba(255, 255, 255, var(--queueAlpha, 0.88));
+    -webkit-backdrop-filter: blur(var(--queueBlur, 18px)) saturate(1.4);
+    backdrop-filter: blur(var(--queueBlur, 18px)) saturate(1.4);
+    /* 半透明之后边框要更淡，否则会像一道硬线 */
+    border: 1px solid var(--dividerColor);
+}
+
+html[data-theme="dark"] #components--panel-base-container[data-floating="true"] .components--panel-base-content {
+    background-color: rgba(18, 18, 20, var(--queueAlpha, 0.88));
+}

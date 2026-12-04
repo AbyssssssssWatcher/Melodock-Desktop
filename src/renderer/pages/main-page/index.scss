@@ -1,0 +1,64 @@
+/*
+ * 内容页滚动容器。
+ *
+ * 滚动条本身不在这里上色 —— 走 `document/styles/base.scss` 的全局
+ * `::-webkit-scrollbar` 规则，颜色取 `app.scss` 里定义的 `--scrollbarThumb*`，
+ * 和左侧栏滚动条用的是同一组变量（浅色下侧栏与内容页颜色一致）。
+ */
+.page-container {
+  flex: auto;
+  overflow-y: auto;
+  overflow-x: hidden;
+  width: 100%;
+  padding-left: 1.5rem;
+  padding-right: 1.5rem;
+  /* 播放条是悬浮的，底部要留出让最后一行能滚出来的空间 */
+  padding-bottom: calc(var(--appMusicBarHeight, 110px) + 12px);
+  box-sizing: border-box;
+  position: relative;
+  /**
+   * 纵向滚动条**始终占位**（`scrollbar-gutter: stable`）。
+   *
+   * 内容由「是否要滚动」决定，列表从 3 首变 300 首时滚动条会突然出现：
+   * 没有这条规则时内容区宽度瞬间少 8px（`--scrollbarWidth`），
+   * 表格所有列按百分比重算 —— 表现为**列宽抖动 / 表头文字左右跳一下**，
+   * 这在「我喜欢」这种带时间轴排序的长列表里最明显（滚动到底再滚回来最刺眼）。
+   *
+   * 保留这条空白后，滚动条出现 / 消失都只影响滑块是否可见，内容宽度恒定，
+   * 列宽也就恒定。代价是右侧永远留 8px（视觉上与「一直有滚动条」一致）。
+   */
+  scrollbar-gutter: stable;
+  /**
+   * 作为 flex item（`.body-container` 是 flex row）时必须允许被压缩，
+   * 否则内部一张宽表格的最小内容宽度会把这一列**顶宽**，页面出现横向溢出。
+   */
+  min-width: 0;
+}
+
+/**
+ * 顶栏是悬浮的（absolute，不占布局空间），所以页面自己的滚动容器
+ * 必须把这段高度让出来：初始状态第一行不会被顶栏压住，
+ * 往下滚时内容则会从顶栏后面经过 —— 顶栏的毛玻璃才有东西可模糊。
+ *
+ * 用 `.body-container > *` 而不是逐个列类名：每个视图的根节点类名都不同
+ * （page-container / home-view-container / setting-view--container …），
+ * 而它们全都是 `.body-container` 的直接子元素，一条规则覆盖全部。
+ * 选择器权重 (0,2,0) 也高于各视图自己的 (0,1,0)，不会被它们的 padding 覆盖掉。
+ */
+.main-column > .body-container > * {
+  /* 顶栏高度 + 一点呼吸空间，视图想改自己的上边距就设 --pagePadTop */
+  padding-top: calc(var(--appHeaderHeight, 56px) + var(--pagePadTop, 16px));
+  /* 加了内边距就必须用 border-box，否则 height:100% 会变成 100% + 56px 溢出 */
+  box-sizing: border-box;
+}
+
+.page-container-full-width {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.page-container-fw {
+  @extend .page-container;
+  padding-left: 0;
+  padding-right: 0;
+}

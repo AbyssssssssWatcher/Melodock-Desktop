@@ -1,0 +1,52 @@
+/* 皮肤设置窗口的全局样式
+ *
+ * 这个窗口只有一个页面，不需要主题系统：固定浅色，保证和主窗口的观感一致。
+ */
+
+:root {
+  --skinText: #1a1a1a;
+  --skinTextSecondary: #7a7a80;
+  --skinDivider: rgba(0, 0, 0, 0.07);
+  --skinSurface: #ffffff;
+  --skinPanel: #f6f7f9;
+  --skinAccent: #1ed760;
+  font-size: 13px;
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #ffffff;
+  color: var(--skinText);
+  font-family:
+    "Segoe UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+#root {
+  height: 100%;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.14);
+  border-radius: 4px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}

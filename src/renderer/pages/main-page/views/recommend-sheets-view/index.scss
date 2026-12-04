@@ -1,0 +1,305 @@
+/**
+ * 歌单漫游样式（本页原名「热门歌单」，已改名并改造成多平台歌单广场）
+ *
+ * 自上而下四块：标题行 → 平台分页 → 分类筛选器 → 歌单网格 + 加载更多。
+ *
+ * 配色一律走主题变量（`--primaryColor` / `--brandSoft` / `--textSecondary`…），
+ * **不写死品牌色**——历史上有过 `#ff6b6b` 这类硬编码，换主题时会露出来。
+ */
+.recommend-sheets-container {
+    height: 100%;
+    box-sizing: border-box;
+    padding: 28px 32px 40px;
+    overflow-y: auto;
+    background: var(--backgroundColor);
+}
+
+
+.recommend-sheets--header-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+}
+
+.recommend-sheets--count {
+    font-size: 12px;
+    color: var(--textSecondary);
+    white-space: nowrap;
+}
+
+.recommend-sheets--refresh {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 14px;
+    border-radius: 999px;
+    border: 1px solid var(--dividerColor);
+    background: transparent;
+    color: var(--textColor);
+    font-size: 13px;
+    cursor: pointer;
+    flex-shrink: 0;
+
+    &:hover:not(:disabled) {
+        background: var(--listHoverColor);
+    }
+
+    &:disabled {
+        opacity: 0.5;
+        cursor: default;
+    }
+}
+
+/*
+ * 平台筛选区已换成 `PlatformFilterBar`（与首页同款原生 icon + 弹簧放大），
+ * 原来那排「胶囊 tab」的 `.recommend-sheets--platform*` 样式随组件一起删除 ——
+ * 不要再往这里加平台筛选样式，改 `components/PlatformFilter/index.scss`。
+ */
+
+/* ── 分类筛选器 ────────────────────────────────────────── */
+.recommend-sheets--tags {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 0 0 16px;
+    margin-bottom: 18px;
+    border-bottom: 1px solid var(--dividerColor);
+}
+
+.recommend-sheets--tags-hint {
+    padding: 10px 0;
+    font-size: 12px;
+    color: var(--textSecondary);
+}
+
+.recommend-sheets--tags-note {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--textSecondary);
+}
+
+.recommend-sheets--tag-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+/* 组名固定宽度，多组之间标签左边能对齐（组名都是 2~4 个汉字） */
+.recommend-sheets--tag-group {
+    flex: 0 0 auto;
+    width: 56px;
+    padding-top: 6px;
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--textSecondary);
+}
+
+/* 标签总量很大（wy 70 / tx 65 / kw 69），必须允许换行，不做横向滚动 */
+.recommend-sheets--tag-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.recommend-sheets--tag {
+    height: 28px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--textSecondary);
+    font-size: 12px;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+        color 140ms ease,
+        background-color 140ms ease,
+        border-color 140ms ease;
+
+    &:hover {
+        color: var(--textColor);
+        background: var(--listHoverColor);
+    }
+
+    &.is-active {
+        color: var(--primaryColor);
+        background: var(--brandSoft, rgba(30, 215, 96, 0.12));
+        border-color: var(--primaryColor);
+        font-weight: 600;
+    }
+}
+
+/* ── 空态 / 加载占位 ───────────────────────────────────── */
+.recommend-sheets--placeholder {
+    padding: 48px;
+    margin-bottom: 8px;
+    text-align: center;
+    border: 1px dashed var(--dividerColor);
+    border-radius: 16px;
+    color: var(--textSecondary);
+    font-size: 13px;
+}
+
+/* ── 歌单网格 ──────────────────────────────────────────── */
+.recommend-sheets--grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+    gap: 18px 16px;
+    /* 同排卡片等高；卡片内部纵向 flex，封面 `flex: none` 不会被文字行数挤压 */
+    align-items: stretch;
+}
+
+/**
+ * 歌单卡。
+ *
+ * ⚠️ `flex` 而不是 `block`：卡片是 `<button>`，Chromium 在 button 被 grid
+ * `stretch` 拉高后会把内容**垂直居中** —— 标题一行的卡封面就会比标题两行的低，
+ * 也就是用户截图里的「封面顶部不齐」。纵向 flex 从顶部排，顶边才对齐。
+ */
+.recommend-sheet-card {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    border: none;
+    background: transparent;
+    padding: 0;
+    cursor: pointer;
+    text-align: left;
+    min-width: 0;
+
+    &:hover .recommend-sheet-card--cover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 18px rgba(0, 0, 0, 0.14);
+    }
+}
+
+.recommend-sheet-card--cover {
+    /* 右上角的平台角标（`PlatformCoverBadge`）需要定位上下文 */
+    position: relative;
+    width: 100%;
+    /* 关键：封面尺寸只由列宽决定，与下方文字行数无关 */
+    flex: none;
+    aspect-ratio: 1;
+    border-radius: 14px;
+    overflow: hidden;
+    background: var(--placeholderColor);
+    transition:
+        transform 140ms ease,
+        box-shadow 140ms ease;
+
+    & img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+    }
+}
+
+.recommend-sheet-card--cover-fallback {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--textTertiary);
+
+    & svg {
+        width: 30px;
+        height: 30px;
+    }
+}
+
+.recommend-sheet-card--title {
+    flex: none;
+    margin-top: 8px;
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--textColor);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    /* 固定两行高度（一行时第二行留空），同排卡片才等高 */
+    min-height: 2.8em;
+    overflow-wrap: anywhere;
+}
+
+/* 副信息行：播放量 / 歌曲数（拿不到的那一项不渲染） */
+.recommend-sheet-card--meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+    margin-top: 4px;
+    font-size: 12px;
+    line-height: 1.4;
+    /* 固定一行高度：两项都拿不到时留空，卡片不会比邻居矮一行 */
+    min-height: 1.4em;
+    color: var(--textSecondary);
+    min-width: 0;
+}
+
+.recommend-sheet-card--meta-item {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+
+/*
+ * 滚动到底自动加载用的哨兵。
+ *
+ * 必须是「有高度但看不见」的元素：`display:none` / `height:0` 的元素
+ * 永远不会进入视口，IntersectionObserver 一次都不会触发。
+ */
+.recommend-sheets--sentinel {
+    width: 100%;
+    height: 1px;
+}
+
+/* 底部提示：加载中 / 已经到底了 */
+.recommend-sheets--footer-hint {
+    padding: 12px 0 4px;
+    text-align: center;
+    font-size: 12px;
+    color: var(--textSecondary);
+}
+
+.recommend-sheets--footer-hint-end {
+    opacity: 0.7;
+}
+
+/* 右下角浮动「回到顶部」 */
+.recommend-sheets--back-top {
+    position: fixed;
+    right: 28px;
+    bottom: 96px;
+    z-index: 20;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border: 1px solid var(--dividerColor);
+    border-radius: 50%;
+    background: var(--backgroundColor, #fff);
+    color: var(--textColor);
+    cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+    transition:
+        background-color 120ms ease,
+        color 120ms ease,
+        transform 120ms ease;
+
+    &:hover {
+        background: var(--primaryColor, #1ed760);
+        color: #fff;
+        transform: translateY(-2px);
+    }
+}

@@ -1,0 +1,153 @@
+/**
+ * 图片裁剪器
+ *
+ * 弹窗本体沿用 Base 的遮罩，内部是一张深色卡片。
+ */
+.image-cropper {
+  width: 340px;
+  max-width: calc(100vw - 48px);
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--surfaceBg, #fff);
+  color: var(--textColor);
+  box-shadow: 0 18px 50px var(--shadowColor, rgba(0, 0, 0, 0.24));
+  display: flex;
+  flex-direction: column;
+
+  & .components--modal-base-header {
+    display: flex;
+    align-items: center;
+    height: 3rem;
+    padding: 0 16px;
+    font-size: 1.05rem;
+    font-weight: 600;
+    border-bottom: 1px solid var(--dividerColor);
+    box-sizing: border-box;
+  }
+}
+
+.image-cropper--body {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+/* 裁剪框：正方形，深色底托住，超出部分裁掉 */
+.image-cropper--frame {
+  position: relative;
+  width: 280px;
+  height: 280px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #1a1a1c;
+  cursor: grab;
+  user-select: none;
+
+  &:active {
+    cursor: grabbing;
+  }
+
+  & canvas {
+    display: block;
+  }
+
+  & .image-cropper--loading {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    font-size: 12px;
+    opacity: 0.7;
+  }
+}
+
+/**
+ * 头像取景圆：圆内 = 最终头像生效范围，圆外压暗。
+ *
+ * 为什么是内切圆（`inset: 0` + `border-radius: 50%`）：导出的 512×512 方形图
+ * 最终由 CSS `border-radius: 50%` 裁成圆，圆正好是方形的内切圆 —— 所以取景环
+ * 用整个框的内切圆，圆内所见即所得，圆外四个角会被切掉。
+ *
+ * `box-shadow` 大扩散负责「挖洞」：圆本身透明，圆外被半透明黑压暗；
+ * 父级 `.image-cropper--frame` 有 `overflow: hidden`，扩散会被裁在框内。
+ * `pointer-events: none` 保证不抢拖动 / 滚轮事件。
+ */
+.image-cropper--circle-guide {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-sizing: border-box;
+  border: 2px solid rgba(255, 255, 255, 0.92);
+  box-shadow:
+    0 0 0 9999px rgba(0, 0, 0, 0.46),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.18);
+  pointer-events: none;
+}
+
+.image-cropper--zoom {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--textSecondary);
+
+  & input[type="range"] {
+    flex: 1;
+    accent-color: var(--primaryColor);
+  }
+
+  & .image-cropper--zoom-value {
+    width: 44px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.image-cropper--hint {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--textSecondary);
+}
+
+.image-cropper--footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 0 16px 16px;
+}
+
+.image-cropper--btn {
+  height: 32px;
+  padding: 0 18px;
+  border-radius: 999px;
+  border: 1px solid var(--dividerColor);
+  background: transparent;
+  color: var(--textColor);
+  font-size: 13px;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: var(--listHoverColor);
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+}
+
+.image-cropper--btn-primary {
+  border-color: transparent;
+  background: var(--primaryColor);
+  color: #fff;
+
+  &:hover:not(:disabled) {
+    background: var(--primaryColor);
+    filter: brightness(0.94);
+  }
+}

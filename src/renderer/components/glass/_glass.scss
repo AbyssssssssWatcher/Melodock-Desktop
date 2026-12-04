@@ -1,0 +1,121 @@
+/**
+ * @file renderer/components/glass/_glass.scss
+ * @description 顶栏 / 播放条共用的「玻璃拟态」参数与分片。
+ *
+ * ## 为什么抽出来
+ * 顶栏在窗口最上、播放条在最下，两者必须**长得像同一种材料**：
+ * 同一套纸色、同一条 1px 描边、同一条内高光。颜色只在这里定义一次，
+ * 否则两条会各自漂移，一深一浅立刻被看出来。
+ *
+ * ## 颜色为什么不写死
+ * `core/theme` 会把 `--contentBg` / `--primaryColor` / `--textColor` 写进
+ * `documentElement`（浅色、深色、用户自定义主题色三种情况都在里面）。
+ * 这里全部用 `color-mix()` 现算：
+ * - 纸色玻璃底 = 主题色 4% + contentBg N% + transparent
+ *   浅色得到「半透明白雾」，深色得到「半透明黑雾」，用户换主题色时玻璃跟着偏一点点色；
+ * - 1px 描边 = textColor 9%
+ *   浅色自动是深灰线、深色自动是浅灰线，不用写两套；
+ * - 只有投影是纯黑，深色主题下也应该是黑的。
+ *
+ * ## 性能约定（docs/lizi-ui-study.md B.3.3）
+ * `backdrop-filter` 在 Electron 透明窗口里**每帧都要重采样被遮住的整块区域**。
+ * 只允许挂在这两个外壳上；卡片、列表、弹窗一律不许用，否则滚动立刻掉帧。
+ * 也刻意没有 `will-change: backdrop-filter`（那会常驻建层，只在动画时才值得）。
+ */
+
+/**
+ * 玻璃外壳的颜色令牌。
+ *
+ * @param $paper   纸色权重，**带单位的百分比**（`28%`）。默认由皮肤面板的
+ *                 「纸色不透明度」滑杆经 JS 写成 CSS 变量后再传进来
+ *                 （`var(--md-glass-paper-header, 28%)`），所以这里收的是
+ *                 完整值，而不是纯数字 —— 混用会把 `28%` 拼成 `28%%`。
+ * @param $primary 主题色权重（同样带单位，默认 `4%`）：只做冷暖对齐，不做染色。
+ *
+ * ⚠️ 两个参数都必须自带 `%`：写成纯数字 `28` 会得到不合法的 `28`（无单位百分比），
+ * 整条 `color-mix` 失效 → 底色变透明。改造前这两个参数是纯数字、由 mixin 拼 `%`，
+ * 现在纸色要在运行时可变，只好把单位交给调用方。
+ */
+@mixin glass-tokens($paper: 28%, $primary: 4%) {
+    /**
+     * 半透明纸色底：深浅主题共用一套公式。
+     *
+     * ⚠️ 必须写成**嵌套**的两层 color-mix：Chromium 114（Electron 25）只支持
+     * 两个颜色的 `color-mix()`，三色写法（`… 4%, … 30%, transparent`）会直接
+     * 判为不支持并整条失效 —— 页面实测得到 `rgba(0,0,0,0)`，玻璃会变成全透明。
+     *
+     * `$paper` 允许是 `var(--…)`：本机实测 `color-mix(… var(--p, 28%), transparent)`
+     * 在 Chromium 114 上能正确解析出 alpha（`color(srgb 1 0.96 0.96 / 0.28)`），
+     * 所以滑杆改值不需要重载样式表。
+     */
+    --md-glass-tint: color-mix(
+        in srgb,
+        color-mix(
+            in srgb,
+            var(--primaryColor, #1ed760) #{$primary},
+            var(--contentBg, #ffffff)
+        )
+            #{$paper},
+        transparent
+    );
+
+    /* 1px 描边 / 分割线：跟随文字色，深浅主题自动反转 */
+    --md-glass-edge: color-mix(in srgb, var(--textColor, #1a1a1a) 9%, transparent);
+
+    /* 玻璃"厚度"内高光：浅深主题都用同一条白线（参考实现原值 .12） */
+    --md-glass-highlight: rgba(255, 255, 255, 0.12);
+
+    /* 浮起投影：纯黑，不走主题色 */
+    --md-glass-shadow: rgba(0, 0, 0, 0.28);
+
+    /* 把内部 z-index 关在自己的层叠上下文里，别和页面的浮层打架 */
+    isolation: isolate;
+}
+
+/**
+ * 玻璃层的通用几何：铺满父级、不吃鼠标事件、压在内容**之下**。
+ *
+ * ⚠️ 四条都是硬约束，少一条就会出事故：
+ * - `pointer-events: none`：顶栏整条是 `-webkit-app-region: drag`，玻璃层一旦可点
+ *   就会挡在按钮前面 —— 交接文档里有前科（透明浮层把整条顶栏变成标题栏，按钮全点不动）；
+ * - `z-index: 0` + 父级 `isolation`：必须比 `& > *` 的 `z-index: 1` **低**，
+ *   否则播放键 / 进度条会被玻璃盖住、看得见点不着；
+ * - `position: absolute`：不参与布局，避免把顶栏高度撑开；
+ * - `content: ""`：伪元素必须显式给内容才渲染。
+ */
+@mixin glass-layer {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+}
+
+/**
+ * 玻璃"上沿"：1px 描边 + 内侧 1px 高光。
+ *
+ * 挂在承载玻璃底的伪元素上会画在整块四边，所以只在需要"一条边"时用
+ * （顶栏是上下两条、播放条只有玻璃实体区的那条顶线）。
+ */
+@mixin glass-top-edge {
+    border-top: 1px solid var(--md-glass-edge);
+    box-shadow: inset 0 1px 0 var(--md-glass-highlight);
+}
+
+/**
+ * SVG 滤镜定义的容器（`components/glass/LiquidGlassDefs.tsx`）。
+ *
+ * 它只负责把 `<filter>` 注册进文档，本身不占布局、不参与绘制、不接事件。
+ * 写成 `position: absolute` 而不是 `display: none`：后者下 Safari 会不解析 `url(#id)`，
+ * Chromium 虽然没这个问题，但保持"在树上但 0 尺寸"是最兼容的写法。
+ *
+ * 因为 `@use` 有去重语义，这段规则虽然被 Header 与 MusicBar 各引用一次，
+ * 最终只会在样式表里出现一份。
+ */
+.md-glass-defs {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+    pointer-events: none;
+}

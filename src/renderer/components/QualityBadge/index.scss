@@ -1,0 +1,29 @@
+/**
+ * 音质胶囊的**唯一**形状定义。
+ *
+ * 播放条（`.quality-tag`）、播放页（`.pc-quality`）、歌曲列表的音质列都挂这个类，
+ * 三处不再各写一份几何属性。颜色（文字 + 描边）来自档位，走内联 style。
+ *
+ * 调用方仍可覆盖：
+ * - `.music-extra .extra-btn .quality-tag`（0,3,0）只保留字重/字距/悬停等差异；
+ * - `.player-controls .pc-quality`（0,2,0）必须保留 `border` —— 它要压过
+ *   `.player-controls button { border: none }` 的重置，否则胶囊只剩彩色文字。
+ */
+.quality-badge {
+  display: inline-flex;
+  align-items: center;
+  /* 胶囊不参与弹性拉伸：放在 flex 容器（单元格、工具栏）里都不该被压扁 */
+  flex: none;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 10px;
+  border: 1px solid currentColor;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  user-select: none;
+  /* 渲染成 <button> 时默认不继承字体，这里补回来，避免播放页字体与胶囊不一致 */
+  font-family: inherit;
+}

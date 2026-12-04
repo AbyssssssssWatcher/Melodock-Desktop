@@ -1,0 +1,238 @@
+@use "../glass/glass" as glass;
+
+.music-bar-container {
+  /**
+   * 顶部 34px 是"内容钻到播放条底下"的过渡带，玻璃实体从这条线以下开始。
+   * 两套效果共用这条带子：原模糊用它做「模糊从 0 长到满」的羽化起点，
+   * 玻璃用它做「透明白 → 纸色」的渐变起点。
+   */
+  --md-bar-band: 34px;
+
+  width: 100%;
+  height: var(--appMusicBarHeight, 64px);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  user-select: none;
+  /**
+   * 悬浮在内容之上（而不是占据布局流）。
+   *
+   * 这样歌曲列表会从它**后面**滚过去，backdrop-filter 才有真实的模糊对象——
+   * 之前它只是压在一块纯色背景上，模糊产生不了任何可见差异。
+   */
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 4000;
+
+  /**
+   * 底色由「效果」决定（见文件头）：
+   * - 原模糊（默认）：全透明，只靠下面两层 `backdrop-filter`；
+   * - 玻璃折射：过渡带里从透明渐变到纸色（在 `html[data-chrome-effect="glass"]` 里）。
+   */
+  background-color: transparent;
+  padding-top: var(--md-bar-band);
+  box-sizing: border-box;
+
+  /**
+   * 原模糊效果（默认）：`::before` 基础磨砂 + `::after` 底部加重层（×5）。
+   *
+   * 与引入玻璃**逐字一致**：没有纸色、没有描边、没有折射。
+   * 顶层 34px 是过渡带，模糊从 0 长到满，宽度由皮肤面板的
+   * `--skinBarFeather`（默认 26%）控制。
+   */
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: none;
+    backdrop-filter: blur(var(--skinBarBlur, 18px)) saturate(1.08) brightness(1.04);
+    -webkit-backdrop-filter: blur(var(--skinBarBlur, 18px)) saturate(1.08)
+      brightness(1.04);
+    /* 顶边羽化：宽度由皮肤面板的 --skinBarFeather（百分比）控制 */
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0) 0%,
+      #000 var(--skinBarFeather, 26%),
+      #000 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0) 0%,
+      #000 var(--skinBarFeather, 26%),
+      #000 100%
+    );
+  }
+
+  /** 加重层：上沿不生效，越往下越重（×5 是原调好的档位） */
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: none;
+    backdrop-filter: blur(calc(var(--skinBarBlur, 18px) * 5)) saturate(1.1)
+      brightness(1.05);
+    -webkit-backdrop-filter: blur(calc(var(--skinBarBlur, 18px) * 5)) saturate(1.1)
+      brightness(1.05);
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0) 0%,
+      #000 calc(var(--skinBarFeather, 26%) * 2),
+      #000 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0) 0%,
+      #000 calc(var(--skinBarFeather, 26%) * 2),
+      #000 100%
+    );
+  }
+
+  /**
+   * 玻璃折射效果（可选）。播放条与顶栏**同一套参数、同一个滤镜**：模糊 / 饱和 /
+   * 纸色 / 折射都跟着皮肤面板走，只是纸色更实一档（默认 76 vs 顶栏 28）——
+   * 播放键、进度条和两张封面都摞在这条上，纸色不够就压不住背后的滚动内容。
+   */
+  html[data-chrome-effect="glass"] & {
+    @include glass.glass-tokens(var(--md-glass-paper-bar, 76%), 6%);
+
+    /* 纸色层：过渡带里从透明渐变到纸色，实体区保持均匀 */
+    background: linear-gradient(
+      to bottom,
+      transparent 0,
+      transparent var(--md-bar-band),
+      var(--md-glass-tint) calc(var(--md-bar-band) + 12px)
+    );
+
+    &::before {
+      @include glass.glass-layer;
+      backdrop-filter: url(#md-liquid-glass) blur(var(--md-glass-blur, 8px))
+        saturate(var(--md-glass-saturate, 1.4));
+      -webkit-backdrop-filter: url(#md-liquid-glass) blur(var(--md-glass-blur, 8px))
+        saturate(var(--md-glass-saturate, 1.4));
+      /* 过渡带里模糊从 0 渐到满（与原模糊同一套羽化，只是换成玻璃参数） */
+      -webkit-mask-image: linear-gradient(
+        to bottom,
+        rgba(0, 0, 0, 0) 0%,
+        rgba(0, 0, 0, 0) var(--md-bar-band),
+        #000 calc(var(--md-bar-band) + var(--skinBarFeather, 26%) * 0.5),
+        #000 100%
+      );
+      mask-image: linear-gradient(
+        to bottom,
+        rgba(0, 0, 0, 0) 0%,
+        rgba(0, 0, 0, 0) var(--md-bar-band),
+        #000 calc(var(--md-bar-band) + var(--skinBarFeather, 26%) * 0.5),
+        #000 100%
+      );
+    }
+
+    /**
+     * 玻璃"厚度"：实体区顶部的 1px 描边 + 内侧 1px 白高光。
+     * 基础规则里的 `::after` 是加重模糊层（`inset: 0` + mask），
+     * 这里必须把 mask 与 backdrop-filter 全部重置，只留一条线。
+     */
+    &::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: var(--md-bar-band);
+      bottom: 0;
+      pointer-events: none;
+      z-index: 0;
+      -webkit-mask-image: none;
+      mask-image: none;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+      @include glass.glass-top-edge;
+    }
+  }
+
+  /* 内容压在背景层之上 */
+  & > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  /* 底部同理：深色封面/卡片滚过时，深色图标需要一层白色描边光晕才看得清 */
+  & svg {
+    filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.9));
+  }
+}
+
+/* 中间列里控制器只占内容高度，别 flex:1 撑满 */
+.music-bar--center .music-controller {
+  flex: none;
+  height: auto;
+  margin-left: 0;
+}
+
+/* 中间区：控件一行 + 进度条一行 */
+.music-bar--center {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 16px;
+}
+
+/* 进度条：控件下方，两端带时间 */
+.music-bar--progress {
+  width: 100%;
+  max-width: 420px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.music-bar--time {
+  flex-shrink: 0;
+  width: 42px;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--textTertiary, #b3b3b3);
+  font-variant-numeric: tabular-nums;
+}
+
+.music-bar--time-right {
+  text-align: right;
+}
+
+.music-bar--slider {
+  position: relative;
+  flex: 1;
+  height: 14px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+
+  & .bar {
+    width: 100%;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--dividerColor, rgba(0, 0, 0, 0.08));
+  }
+
+  & .active-bar {
+    position: absolute;
+    left: 0;
+    top: 50%;
+    height: 3px;
+    border-radius: 2px;
+    transform: translateY(-50%);
+    background: var(--primaryColor);
+    pointer-events: none;
+  }
+
+  &:hover .bar {
+    background: var(--listHoverColor, rgba(0, 0, 0, 0.12));
+  }
+}

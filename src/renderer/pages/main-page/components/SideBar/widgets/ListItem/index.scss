@@ -1,0 +1,74 @@
+/**
+ * 侧边栏菜单项
+ * 视觉对齐无界音乐：圆角胶囊选中态、品牌色文字与图标、取消左侧竖条
+ */
+.side-bar--list-item-container {
+  $height: 40px;
+
+  height: $height;
+  font-size: 14px;
+  width: calc(100% - 16px);
+  margin: 2px 8px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border-radius: 10px;
+  user-select: none;
+  cursor: pointer;
+  color: var(--textColor);
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+
+  & svg {
+    width: 18px;
+    height: 18px;
+    margin-right: 10px;
+    flex-shrink: 0;
+    opacity: 0.78;
+    transition: opacity 120ms ease;
+  }
+
+  /* 歌单封面当图标：方形小圆角，和 18px 的 svg 占位一致 */
+  & .side-bar--list-item-cover {
+    width: 20px;
+    height: 20px;
+    border-radius: 5px;
+    margin-right: 10px;
+    flex-shrink: 0;
+    object-fit: cover;
+    background: var(--placeholderColor);
+  }
+
+  & span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex: 1;
+  }
+
+  &:hover {
+    background: var(--listHoverColor);
+  }
+
+  &[data-selected="true"] {
+    color: var(--primaryColor);
+    background: var(--brandSoft);
+    font-weight: 600;
+
+    & svg {
+      opacity: 1;
+    }
+
+    /* 无界用整块淡色底代替左侧竖条 */
+    &::before {
+      content: none;
+    }
+  }
+
+  &:active {
+    background: var(--listActiveColor);
+  }
+}

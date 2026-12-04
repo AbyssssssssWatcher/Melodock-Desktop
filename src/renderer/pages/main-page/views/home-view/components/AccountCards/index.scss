@@ -1,0 +1,443 @@
+/**
+ * 首页「账号卡片区」（猜你喜欢 / 收藏歌单 / 私藏专辑 / 电台）。
+ *
+ * 只负责**区块外壳**：标题行、横向卡片行、歌单/专辑网格、未登录占位、骨架屏。
+ * 单张卡片的样式分别由 `components/song-tile`、`components/MusicSheetlikeItem`、
+ * `artist-view/components/AlbumGrid` 自己管 —— 这里不覆盖它们的内部排版。
+ */
+
+.account-cards {
+    display: flex;
+    flex-direction: column;
+    /* 区与区之间留够呼吸感：每个区都有自己的标题行，太挤会分不清边界 */
+    gap: 26px;
+    margin-bottom: 28px;
+}
+
+.account-cards--section {
+    min-width: 0;
+}
+
+/**
+ * MD 本地三栏全空时的引导文案（用户口径：「暂无收藏，请导入或订阅些歌单吧～」）。
+ *
+ * 只占一行、不画卡片，避免用户以为「加载失败」；同时**不能**把本地歌曲当内容填进来。
+ */
+.account-cards--empty {
+    padding: 18px 2px 6px;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--textSecondary);
+}
+
+/**
+ * 区块读取失败态（**读取失败 ≠ 未登录**）。
+ *
+ * 已登录平台请求失败时显示：一句话 + 重试按钮。用低干扰的行内提示，
+ * 不画卡片骨架，避免和「真的没内容」混淆。
+ */
+.account-cards--error {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 2px 6px;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--textSecondary);
+}
+
+.account-cards--error-retry {
+    padding: 3px 12px;
+    border: 1px solid var(--textSecondary);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--textColor);
+    font-size: 12px;
+    cursor: pointer;
+    transition: opacity 0.2s ease;
+
+    &:hover {
+        opacity: 0.75;
+    }
+}
+
+.account-cards--head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.account-cards--title {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: var(--textColor);
+}
+
+/**
+ * 标题行右侧动作容器。
+ *
+ * 现在有两类动作：「播放全部」（推荐区歌曲流）与「更多」（私藏专辑）。
+ * 两者**可以同时出现**，所以用 flex 容器管间距，而不是让每个按钮自己算外边距。
+ */
+.account-cards--head-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+}
+
+/**
+ * 「播放全部」：只在推荐区是**纯歌曲流**时出现（判定见
+ * `core/home-feed/featured-actions.ts` 的 `shouldOfferPlayAll`）。
+ *
+ * 视觉上与「更多」不同：这是主操作，用胶囊 + 主题色描边，避免点开时误以为是文本链接。
+ */
+.account-cards--play-all {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+    padding: 3px 10px 3px 8px;
+    border: 1px solid var(--primaryColor);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--primaryColor);
+    font-size: 12px;
+    line-height: 1.4;
+    cursor: pointer;
+    transition: background-color 140ms ease, color 140ms ease;
+
+    & svg {
+        width: 12px;
+        height: 12px;
+    }
+
+    &:hover {
+        background: var(--primaryColor);
+        color: #fff;
+    }
+}
+
+/** 标题行右侧「更多」：只在有独立列表页的区块出现（目前只有私藏专辑） */
+.account-cards--more {
+    display: inline-flex;
+    align-items: center;
+    gap: 1px;
+    flex-shrink: 0;
+    padding: 2px 0 2px 8px;
+    border: none;
+    background: transparent;
+    color: var(--textSecondary);
+    font-size: 12px;
+    cursor: pointer;
+    transition: color 140ms ease;
+
+    & svg {
+        width: 12px;
+        height: 12px;
+    }
+
+    &:hover {
+        color: var(--primaryColor);
+    }
+}
+
+/**
+ * 横向滑动行（**只剩「猜你喜欢」的歌曲流在用**）。
+ *
+ * 卡片宽度写死在 `.account-cards--rail-item` 上而不是 `auto`：
+ * 10 张卡一屏放不下，固定宽度 + 横滑能让用户一眼看出「后面还有」。
+ *
+ * ⚠️ **「电台」不用它**（2026-11-19 用户反馈）：普通鼠标只有竖向滚轮，
+ * `overflow-x: auto` 的容器不会跟着滚，超出的封面等于看不到 —— 电台改成
+ * `.account-cards--grid`（超出自动换行）。
+ */
+.account-cards--rail {
+    display: flex;
+    /* 同一行卡片等高；`song-tile` 内部是纵向 flex，封面 `flex: none` 在顶部 */
+    align-items: stretch;
+    gap: 14px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 2px 2px 6px;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+        display: none;
+    }
+}
+
+.account-cards--rail-item {
+    flex: 0 0 148px;
+}
+
+/**
+ * 歌单 / 专辑 / **电台歌曲** 的换行网格（与 `MusicSheetlikeList` 的 body 同口径，卡片尺寸一致）。
+ *
+ * `auto-fill` + `minmax(140px, 1fr)`：一行放不下就自动换到下一行，**没有横向滚动**；
+ * 封面比例由卡片组件自己固定（`song-tile` / 歌单卡 / 专辑卡都是 1:1），
+ * 宽度只是把可用宽度均分，所以同一行里每张卡尺寸完全一致。
+ *
+ * `align-items: stretch`：同排卡片拉到同一高度；卡片内部纵向 flex
+ * （封面 `flex: none` + 文字区固定两行），封面尺寸与顶边都不会受文字行数影响。
+ */
+.account-cards--grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 16px;
+    align-items: stretch;
+}
+
+/* ------------------------------------------------------------------ 骨架屏 */
+
+.account-cards--skeleton {
+    display: grid;
+    gap: 14px;
+}
+
+.account-cards--skeleton-row {
+    grid-auto-flow: column;
+    grid-auto-columns: 148px;
+    overflow: hidden;
+}
+
+.account-cards--skeleton-grid {
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+}
+
+.account-cards--skeleton-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+}
+
+.account-cards--skeleton-cover {
+    width: 100%;
+    aspect-ratio: 1;
+    border-radius: 10px;
+    background: linear-gradient(
+        100deg,
+        var(--cardHover) 28%,
+        var(--placeholderColor) 50%,
+        var(--cardHover) 72%
+    );
+    background-size: 220% 100%;
+    animation: account-cards-shimmer 1.4s ease-in-out infinite;
+}
+
+.account-cards--skeleton-bar {
+    height: 10px;
+    border-radius: 999px;
+    background: var(--placeholderColor);
+    animation: account-cards-pulse 1.4s ease-in-out infinite;
+}
+
+.account-cards--skeleton-bar--short {
+    width: 60%;
+}
+
+@keyframes account-cards-shimmer {
+    from {
+        background-position: 120% 0;
+    }
+
+    to {
+        background-position: -20% 0;
+    }
+}
+
+@keyframes account-cards-pulse {
+    0%,
+    100% {
+        opacity: 1;
+    }
+
+    50% {
+        opacity: 0.55;
+    }
+}
+
+/* --------------------------------------------------- 本地专辑（MD「专辑」模块） */
+
+/* 与 `.account-cards--grid` 同尺寸；卡片样式对齐歌单卡（1:1 封面 + 两行文字） */
+.account-cards--local-album {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+}
+
+.account-cards--local-album-cover {
+    width: 100%;
+    aspect-ratio: 1;
+    border-radius: 10px;
+    overflow: hidden;
+    background: var(--cardHover);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--textTertiary);
+    transition:
+        transform 160ms ease,
+        box-shadow 160ms ease;
+
+    & img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+    }
+
+    & svg {
+        width: 34px;
+        height: 34px;
+    }
+}
+
+.account-cards--local-album:hover .account-cards--local-album-cover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.14);
+}
+
+.account-cards--local-album-title {
+    margin-top: 8px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--textColor);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.account-cards--local-album-artist {
+    margin-top: 2px;
+    font-size: 11px;
+    color: var(--textTertiary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* --------------------------------------------------- 电台入口卡（无限播放频道） */
+
+/* 一排频道卡：与上方首页 hero 卡同构（固定宽 + 横向滚动，露出后续卡片提示可滑） */
+.account-cards--radio-rail {
+    display: flex;
+    align-items: stretch;
+    gap: 14px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 2px 2px 6px;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+        display: none;
+    }
+}
+
+.radio-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-end;
+    flex: 0 0 172px;
+    min-height: 108px;
+    padding: 14px;
+    border: none;
+    border-radius: 14px;
+    overflow: hidden;
+    text-align: left;
+    cursor: pointer;
+    color: #fff;
+    /*
+     * 没有「队列第一首歌封面」时的兜底：**主题渐变**（不是写死的紫）。
+     * 上面叠一层半透明黑，保证任何主题色下白字都读得清。
+     */
+    background:
+        linear-gradient(135deg, rgba(0, 0, 0, 0.18), rgba(0, 0, 0, 0.42)),
+        linear-gradient(135deg, var(--primaryColor) 0%, var(--brandColor, var(--primaryColor)) 100%);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.12);
+    transition:
+        transform 160ms ease,
+        box-shadow 160ms ease;
+
+    &:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 12px 26px rgba(0, 0, 0, 0.18);
+    }
+}
+
+/** 底图：队列第一首歌的封面（`background-image` 载入失败时自然露出下面的主题渐变） */
+.radio-card--bg {
+    position: absolute;
+    inset: 0;
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    pointer-events: none;
+}
+
+/** 底图上的压暗层：保证白字可读，同时保留封面的色块观感 */
+.radio-card--scrim {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        160deg,
+        rgba(0, 0, 0, 0.12) 0%,
+        rgba(0, 0, 0, 0.38) 58%,
+        rgba(0, 0, 0, 0.62) 100%
+    );
+    pointer-events: none;
+}
+
+/** 卡面内容压在背景层之上 */
+.radio-card--icon,
+.radio-card--title,
+.radio-card--desc {
+    position: relative;
+    z-index: 1;
+}
+
+.radio-card--icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    margin-bottom: auto;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.22);
+    color: #fff;
+
+    & svg {
+        width: 14px;
+        height: 14px;
+    }
+}
+
+.radio-card--title {
+    margin-top: 10px;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.radio-card--desc {
+    margin-top: 4px;
+    font-size: 11px;
+    line-height: 1.35;
+    color: rgba(255, 255, 255, 0.78);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}

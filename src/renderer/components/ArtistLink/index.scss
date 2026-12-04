@@ -1,0 +1,53 @@
+/**
+ * @file components/ArtistLink/index.scss
+ * @description
+ * 可点击歌手名。**默认长得像普通文字**（继承字号/颜色/行高），
+ * 只有 hover 时才浮出主题色下划线和底色 —— 列表里几十行都带按钮边框会非常吵。
+ */
+
+.components--artist-link {
+  // 归零浏览器默认 button 样式，让它当成 inline 文本用
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  // 歌手名可能很长（多个歌手），允许在列宽内省略
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  border-radius: 4px;
+  transition: color 0.15s ease, background-color 0.15s ease;
+
+  &:hover,
+  &:focus-visible {
+    color: var(--primaryColor);
+    background-color: color-mix(in srgb, var(--primaryColor) 12%, transparent);
+    outline: none;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  &[data-loading="true"] {
+    cursor: progress;
+    color: var(--primaryColor);
+    opacity: 0.7;
+  }
+
+  /**
+   * 失败态：红一下。
+   * 不用全局 toast —— 点歌手名是个很轻的动作，弹窗反而打断。
+   */
+  &[data-failed="true"] {
+    color: var(--dangerColor, #e5484d);
+    text-decoration: line-through;
+    text-decoration-thickness: 1px;
+  }
+}

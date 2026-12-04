@@ -1,0 +1,16 @@
+/**
+ * 平台筛选条（`components/PlatformFilterBar`）的**页面级**排版微调。
+ *
+ * 视觉本体在 `components/PlatformFilter/index.scss`（与首页共用），
+ * 这里只覆盖「图标条在页面里的外边距」：
+ * - 首页的 `-6px / -12px` 负边距是为了吃掉 `.account-cards` 的 26px gap，
+ *   搬到这里会顶到上方标题；
+ * - 页面上应该吃掉的是标题 / 页头自己的 margin，所以上边距归零、下边距给 12px
+ *   （与改造前胶囊 tab 的 `margin-bottom: 16px` 接近，视觉上不跳）。
+ *
+ * 两个类名同时挂在同一个元素上（`.platform-filter.platform-filter-bar`），
+ * 所以用双类选择器提高优先级，不依赖样式文件的加载顺序。
+ */
+.platform-filter.platform-filter-bar {
+    margin: -2px auto 14px;
+}

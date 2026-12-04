@@ -1,0 +1,98 @@
+/**
+ * 空态 / 失败态：一块淡底 + 图标 + 一句话（+ 可选小字与按钮）。
+ *
+ * 底色用 `--placeholderColor`，与写真占位、专辑封面占位是同一档，
+ * 这样「什么东西都没加载出来」的画面在整页里是同一个灰。
+ */
+.artist-view--placeholder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 260px;
+    margin-top: 18px;
+    padding: 40px 24px;
+    box-sizing: border-box;
+    border-radius: 14px;
+    background: var(--placeholderColor);
+    text-align: center;
+    color: var(--artist-secondary-text);
+
+    /**
+     * 整页级空态（空壳歌手）：这时页面没有 Header 也没有列表，
+     * 空态就是整页唯一的内容，给足垂直空间，视觉上像「一个页面」而不是「一块占位」。
+     */
+    &[data-full-height="true"] {
+        min-height: 46vh;
+    }
+}
+
+.artist-view--placeholder-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 56px;
+    height: 56px;
+    margin-bottom: 4px;
+    border-radius: 16px;
+    background: var(--backgroundColor);
+    color: var(--primaryColor);
+
+    & svg {
+        width: 26px;
+        height: 26px;
+    }
+}
+
+.artist-view--placeholder-desc {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.7;
+    color: var(--artist-secondary-text);
+}
+
+/**
+ * 空态的标题（只在空壳歌手时出现）。
+ *
+ * 用主文本色 + 加粗，因为那时整页没有 Header，这行标题是唯一能确认
+ * 「我点的是谁」的东西。
+ */
+.artist-view--placeholder-title {
+    margin: 0;
+    max-width: 100%;
+    font-size: 1.25rem;
+    font-weight: 700;
+    line-height: 1.4;
+    color: var(--textColor);
+    word-break: break-word;
+    /* 名字可选中：用户可能想复制去别处搜 */
+    user-select: text;
+}
+
+/** 第二行小字（「可能是同名空壳号…」/「平台没有返回曲目…」） */
+.artist-view--placeholder-sub {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.7;
+    color: var(--artist-secondary-text);
+    opacity: 0.85;
+}
+
+/** 空态里的主按钮（重试 / 返回上一页） */
+.artist-view--primary {
+    margin-top: 8px;
+    height: 32px;
+    padding: 0 18px;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background: var(--primaryColor);
+    color: #fff;
+    font-size: 13px;
+    cursor: pointer;
+
+    &:hover {
+        /* 与榜单详情页的重试按钮同一口径：在品牌色上压一点亮度 */
+        background: color-mix(in srgb, var(--primaryColor) 88%, black);
+    }
+}

@@ -1,0 +1,165 @@
+/**
+ * 刷歌页顶栏（页面一 / 页面二共用，见 `topbar.tsx`）。
+ *
+ * ## 坐标系
+ *
+ * 与 `index.scss` 的 `u()` 是**同一套**（640 画布 → `cqw`，靠 `.shuffle-view`
+ * 上的 `container-type: size` 取基准）。抽成公共 partial 不值得：只有两行函数体，
+ * 而抽出去就要在两个 scss 里多一条 `@use`，还得把 `$canvas-width` 一起搬走 ——
+ * 换来的只是「少抄两个函数」，却让「这个值是哪张图纸上的」多一层跳转。
+ * 代价是改画布宽度要改三处，已在文件头写明。
+ *
+ * ## 几何
+ *
+ * ```
+ *   顶栏    y 0 ~ 52（52 = 按钮 36 + 上下各 8）
+ *   按钮    y 8 ~ 44，中心 26
+ *   右边缘  x 622（= 640 - 右边距 18）
+ * ```
+ *
+ * 按钮中心固定在 y=26：页面二的缩略图从 y≈27.5 起（`index.scss` 的
+ * `$thumb-center-y` 推出），两者**水平不重叠**（按钮 x ≥ 480，缩略图 x ≤ 129），
+ * 所以只需要高度一致，不必像旧的 `.shuffle-view--page2bar` 那样把按钮压到
+ * 缩略图中线（78）—— 用户要的是「右上角」，不是「和缩略图同心」。
+ */
+
+@use "sass:math";
+
+/**
+ * 图纸像素 → `cqw`（与 `index.scss` 的 `u()` 同一套，见文件头）。
+ *
+ * @param $px 640 画布上的像素值
+ * @returns 带 `cqw` 单位的长度
+ */
+@function u($px) {
+  @return math.div($px, 640) * 100cqw;
+}
+
+/**
+ * `border-box` 基线（本组件、它的所有后代、以及伪元素）。
+ *
+ * 画布坐标只在 `border-box` 下成立：顶栏 `height: u(52)` 配左右 `padding: u(18)`，
+ * content-box 下按钮会顶出去、右边缘落在 640 之外。项目没有全局 reset，而
+ * 「按钮 36 + padding 18 = 52」这类等式全页都在用，所以每个组件的根节点上
+ * 自己声明一次（`.shuffle-view` 上那份是同一套思路，见 `index.scss` 根节点注释）。
+ *
+ * ⚠️ 写成**平铺选择器组**而不是嵌在下面各块里：Sass 1.83 起，
+ * 「嵌套规则之后还有声明」会打 `mixed-decls` 弃用警告（未来行为会变），
+ * 平铺在最前面既没警告，也不依赖嵌套顺序。
+ */
+.shuffle-topbar,
+.shuffle-topbar *,
+.shuffle-topbar *::before,
+.shuffle-topbar *::after {
+  box-sizing: border-box;
+}
+
+/**
+ * 顶栏容器。
+ *
+ * **整条都是 `-webkit-app-region: drag`**：页面二原来的拖拽条
+ * （`.shuffle-view--page2bar`）被这个顶栏取代，无边框窗口在这里保留拖窗能力。
+ * 每颗按钮必须显式 `no-drag` —— app-region 不受 `pointer-events` 约束，
+ * 漏写就是「按钮点不动、双击还会最大化」。
+ *
+ * `z-index: 5` 而不是 3：要盖过旧的 `.shuffle-view--page2bar`（4）与功能行（3）。
+ * 旧拖拽条如果还在（页面接线时删掉它需要单独一次改动），它自己是 drag 区，
+ * 顶栏比它低的话页面二的按钮会被整条吞掉点击。遮罩（40/41）在顶栏之上，
+ * 这是对的：菜单打开时顶栏不该拦截任何东西。
+ */
+.shuffle-topbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  /* 靠右排：三颗按钮贴着右边缘，左边整片留给拖窗 */
+  justify-content: flex-end;
+  gap: u(8);
+  height: u(52);
+  padding: 0 u(18);
+  overflow: hidden;
+  /* 这个顶栏没有可选中文本 */
+  user-select: none;
+  -webkit-app-region: drag;
+  transition: opacity 200ms ease;
+}
+
+/**
+ * 页面二：**收窄**成右侧一条，不占满整宽。
+ *
+ * 页面二的缩略图（画布 x 28 ~ 129、y 27.5 ~ 128.5）是可以点「收起」的。
+ * 整宽的 drag 区会和它重叠 24.5px 高的一条（y 27.5 ~ 52）：app-region 不受
+ * `pointer-events` 约束，那一条会变成拖窗热区 —— 点缩略图上半截不再收起，
+ * 双击还会把窗口最大化。旧的 `.shuffle-view--page2bar` 就是因为同一个坑
+ * 只占右侧 `u(96)`，这里沿用同样的办法。
+ *
+ * 宽度 160 = 3 × 36（按钮）+ 2 × 8（间距）+ 左右各 18（内边距）；
+ * 按钮位置与页面一**完全一致**（都是 `flex-end` + `gap: 8` + 右内边距 18），
+ * 所以两个页面切换时按钮不会横跳。
+ */
+.shuffle-topbar[data-page="2"] {
+  left: auto;
+  width: u(160);
+}
+
+/**
+ * 页面二沉浸态（3 秒无操作）：跟着旧的 `.shuffle-view--page2bar` 一起淡出，
+ * 屏幕上只剩歌词。鼠标一动就回来（`index.tsx` 的 `wake` 会改 `data-immersive`）。
+ */
+.shuffle-view[data-page="2"][data-immersive="true"] .shuffle-topbar {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/**
+ * 按钮：36 × 36 命中区、10 圆角、灰色透明底 + 背景模糊。
+ *
+ * 底色是**必须的**（用户明确要求）：顶栏压在封面最上沿，纯白封面 + 白图标
+ * 等于没有图标。0.32 的黑 + `backdrop-filter` 在浅色封面上给足对比度，
+ * 在深色封面上又不会糊成一块死黑。
+ *
+ * `backdrop-filter` 同时写 `-webkit-` 前缀：Electron 的 Chromium 版本号跨得多，
+ * 少写一个在部分版本上会直接失效。
+ */
+.shuffle-topbar--btn {
+  -webkit-app-region: no-drag;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: u(36);
+  height: u(36);
+  padding: 0;
+  border: none;
+  border-radius: u(10);
+  background: rgba(0, 0, 0, 0.32);
+  color: rgba(255, 255, 255, 0.92);
+  cursor: pointer;
+  -webkit-backdrop-filter: blur(u(8));
+  backdrop-filter: blur(u(8));
+  transition: background-color 160ms ease, transform 160ms ease;
+
+  &:hover {
+    background: rgba(0, 0, 0, 0.48);
+  }
+
+  &:active {
+    /* 轻微回弹：36px 的小按钮需要一点触觉反馈，但幅度不能大到跳出顶栏 */
+    transform: scale(0.94);
+  }
+
+  /**
+   * 图标 18 画布 px。
+   *
+   * TSX 里刻意**不传** `size`（`SvgAsset` 会把它写成内联 style，压过这条），
+   * 也不给 `HomeIcon` / `MenuIcon` 传 `size` —— 两者的默认 20 只是 SVG 的
+   * `width/height` 属性，CSS 优先级高于表现属性，照样被这条覆盖。
+   */
+  svg {
+    display: block;
+    width: u(18);
+    height: u(18);
+  }
+}

@@ -1,0 +1,145 @@
+/**
+ * 整页模糊过渡的视觉层（MD ↔ Folia、常规主页 ↔ 刷歌 两类整壳切换共用）。
+ *
+ * 属性名 `data-folia-blur` 沿用自最初只服务 F 切换的版本；CSS 对任何普通
+ * DOM 都有效，不改名是为了不动已经真机验收通过的样式规则。
+ *
+ * ## 与上一版的根本区别
+ *
+ * 上一版是一个 `backdrop-filter: blur(26px)` 的 div。它对 Electron 的
+ * `<webview>` 客层**无效**（客层独立合成，backdrop-filter 采不到背面像素），
+ * 而且挂在 `.app-container` 内会被 `& > * { position: relative; z-index: 1 }`
+ * 压掉固定定位 —— 用户因此「完全没看到模糊」。
+ *
+ * 这一版把 **filter 作用在 UI 自身**：
+ * - `body` 覆盖 #root 与所有 portal 到 body 的浮层（播放页 / 弹窗）；
+ * - 三个 `webview` 元素各再加一份，兜住「父层 filter 未透传到客层」的情况；
+ * - `html::after` 是品牌雾层（在 body 之外，不被 body 的 filter 影响），
+ *   负责盖住切换瞬间的空白，并给出「雾 → 清晰」的整体渐变感。
+ *
+ * ## 三阶段（由 `data-folia-blur` 驱动）
+ *
+ * | 值 | filter | 雾 | 时长 |
+ * | --- | --- | --- | --- |
+ * | `in` | 0 → 56px | 0 → 1 | 260ms（渐入高模糊） |
+ * | `hold` | 56px 保持 | 0.72 | 等新页面加载完 |
+ * | `clear` | 56px → 0 | → 0 | 620ms（渐变清晰） |
+ * | 无 | 0 | 0 | — |
+ *
+ * ⚠️ 只做 CSS filter，不改窗口尺寸 / 位置 / 布局。
+ */
+
+/** 渐清晰用这条默认过渡：从 `clear`/`hold` 回到无属性时自动走 620ms */
+body {
+    transition: filter 620ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+/**
+ * 客层兜底：`<webview>` 是独立合成层，某些 Chromium 版本里祖先的 filter
+ * 不会透传到它。给元素本身也加一份，保证 F 画面在过渡期一定被糊住。
+ * 两份叠加约等效于更高的模糊度，正合「非常高的模糊度」的要求。
+ */
+.folia-mode--webview,
+.folia-mode--library-webview,
+.folia-mode--appearance-webview {
+    transition: filter 620ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+/* ------------------------------- 渐入高模糊 ------------------------------- */
+html[data-folia-blur="in"] body {
+    filter: blur(56px) saturate(1.08);
+    transition: filter 260ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+html[data-folia-blur="in"] .folia-mode--webview,
+html[data-folia-blur="in"] .folia-mode--library-webview,
+html[data-folia-blur="in"] .folia-mode--appearance-webview {
+    filter: blur(56px) saturate(1.08);
+    transition: filter 260ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* --------------------------- 保持（等页面加载完） --------------------------- */
+html[data-folia-blur="hold"] body,
+html[data-folia-blur="hold"] .folia-mode--webview,
+html[data-folia-blur="hold"] .folia-mode--library-webview,
+html[data-folia-blur="hold"] .folia-mode--appearance-webview {
+    /* filter 值与 `in` 相同：这里不写 transition，避免阶段切换时重新插值抖动 */
+    filter: blur(56px) saturate(1.08);
+    transition: none;
+}
+
+/* ------------------------------- 渐变清晰 ------------------------------- */
+html[data-folia-blur="clear"] body,
+html[data-folia-blur="clear"] .folia-mode--webview,
+html[data-folia-blur="clear"] .folia-mode--library-webview,
+html[data-folia-blur="clear"] .folia-mode--appearance-webview {
+    filter: blur(0) saturate(1);
+    transition: filter 620ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+/* --------------------------------- 品牌雾 --------------------------------- */
+/**
+ * 用 `html::after` 而不是组件里的 div：
+ * 1. 在 body 之外，不会被 body 的 filter 二次模糊；
+ * 2. 不占 React 树，`onValueChange` 同步写属性时它立刻生效，零渲染延迟；
+ * 3. z-index 拉到最高，盖住切换瞬间尚未加载的空白（含所有浮层）。
+ */
+html[data-folia-blur]::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 2147483000;
+    /* 纯视觉：过渡期间用户可能已经在点 F 里的按钮，绝不吃点击 */
+    pointer-events: none;
+    background:
+        radial-gradient(
+            120% 90% at 50% 42%,
+            color-mix(in srgb, var(--skinBgColor, #eef2f8) 88%, transparent) 0%,
+            color-mix(in srgb, var(--skinBgColor, #eef2f8) 66%, transparent) 60%,
+            color-mix(in srgb, var(--primaryColor, #1ed760) 70%, transparent) 160%
+        );
+    opacity: 0;
+    will-change: opacity;
+}
+
+html[data-folia-blur="in"]::after {
+    opacity: 1;
+    transition: opacity 260ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* hold 时稍微放淡，让用户能看见「整个 UI 都被高模糊」这件事 */
+html[data-folia-blur="hold"]::after {
+    opacity: 0.72;
+    transition: opacity 320ms ease;
+}
+
+html[data-folia-blur="clear"]::after {
+    opacity: 0;
+    transition: opacity 620ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+/* -------------------------------- 无障碍 -------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+    body,
+    .folia-mode--webview,
+    .folia-mode--library-webview,
+    .folia-mode--appearance-webview {
+        transition-duration: 120ms;
+    }
+
+    html[data-folia-blur="in"] body,
+    html[data-folia-blur="hold"] body,
+    html[data-folia-blur="clear"] body,
+    html[data-folia-blur="in"] .folia-mode--webview,
+    html[data-folia-blur="hold"] .folia-mode--webview,
+    html[data-folia-blur="clear"] .folia-mode--webview {
+        filter: blur(24px);
+        transition-duration: 120ms;
+    }
+
+    html[data-folia-blur="in"]::after,
+    html[data-folia-blur="hold"]::after,
+    html[data-folia-blur="clear"]::after {
+        transition-duration: 120ms;
+    }
+}

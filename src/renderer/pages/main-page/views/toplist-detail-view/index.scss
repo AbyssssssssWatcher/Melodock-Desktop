@@ -1,0 +1,79 @@
+/**
+ * 榜单详情页（`/main/toplist-detail/:platform/:id`）
+ *
+ * 列表 / 播放 / 下载能力全部复用 `MusicSheetlikeView`（与网络歌单页同一套），
+ * 所以这里只有两件事要写样式：
+ * 1. 空态 / 失败态（拿不到歌曲、地址不完整）；
+ * 2. 「共 N 首」这行计数 —— 它跟着「收藏」按钮一起塞进 `options` 插槽，
+ *    那个槽位是 `display: flex` 的按钮行，纯文本要自己居中。
+ */
+.toplist-detail--container {
+    position: relative;
+}
+
+.toplist-detail--count {
+    align-self: center;
+    font-size: 12px;
+    line-height: 32px;
+    color: var(--textSecondary);
+    white-space: nowrap;
+}
+
+/* ── 空态 / 失败态 ─────────────────────────────────────── */
+.toplist-detail--placeholder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 60vh;
+    padding: 48px 24px;
+    text-align: center;
+    color: var(--textSecondary);
+}
+
+.toplist-detail--placeholder-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 64px;
+    height: 64px;
+    margin-bottom: 6px;
+    border-radius: 18px;
+    background: var(--placeholderColor);
+    color: var(--primaryColor);
+
+    & svg {
+        width: 28px;
+        height: 28px;
+    }
+}
+
+.toplist-detail--placeholder-title {
+    margin: 0;
+    font-size: 1.45rem;
+    font-weight: 700;
+    color: var(--textColor);
+}
+
+.toplist-detail--placeholder-desc {
+    margin: 0;
+    font-size: 13px;
+    color: var(--textSecondary);
+}
+
+.toplist-detail--primary {
+    margin-top: 10px;
+    height: 32px;
+    padding: 0 18px;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background: var(--primaryColor);
+    color: #fff;
+    font-size: 13px;
+    cursor: pointer;
+
+    &:hover {
+        background: color-mix(in srgb, var(--primaryColor) 88%, black);
+    }
+}

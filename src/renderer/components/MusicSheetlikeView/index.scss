@@ -1,0 +1,74 @@
+.music-sheetlike-view--container {
+    width: 100%;
+}
+
+/**
+ * 操作按钮组
+ *
+ * 胶囊形，常态浅灰底 + 常规文字色；鼠标悬停才切成主题色（白字）。
+ * 位置由父级决定：普通模式塞在封面右侧信息栏底部，批量模式单独占一行。
+ */
+.music-sheetlike-view--container .sheet-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+/**
+ * 「已订阅」态（远程歌单页 / feed 页的订阅按钮）。
+ *
+ * 为什么不用 `data-disabled`：全局 `div[role="button"][data-disabled]` 带
+ * `pointer-events: none`，而「已订阅」这个按钮**必须还能点**（点它是取消订阅）。
+ * 所以单独一个 `data-subscribed` 属性，只做视觉置灰。
+ */
+.music-sheetlike-view--container .sheet-actions .option-button[data-subscribed="true"] {
+    background-color: var(--dividerColor);
+    color: var(--textSecondary);
+}
+
+/* 批量模式：封面收起后，按钮组单独一行，右侧是退出按钮 */
+.sheet-batch-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-top: 20px;
+    margin-bottom: 12px;
+
+    & .sheet-batch-bar--exit {
+        flex: none;
+        height: 32px;
+        padding: 0 16px;
+        border-radius: 999px;
+        border: 1px solid var(--dividerColor);
+        background: transparent;
+        color: var(--textColor);
+        font-size: 13px;
+        cursor: pointer;
+        white-space: nowrap;
+
+        &:hover {
+            background: var(--listHoverColor);
+        }
+    }
+}
+
+/**
+ * 「拉取平台我喜欢」的结果摘要 toast。
+ *
+ * 结构：第一行 `已新增 N 首，跳过 M 首，重复 K 首`，下面是「未同步 / 只读到部分」的补充行。
+ * 用多行而不是一句话，是因为「新增多少」和「哪几家没同步」是两件独立的事，
+ * 挤成一行会让人读不出重点。
+ */
+.liked-merge-toast {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 13px;
+    line-height: 1.5;
+
+    & .liked-merge-toast--warn {
+        font-size: 12px;
+        opacity: 0.85;
+    }
+}

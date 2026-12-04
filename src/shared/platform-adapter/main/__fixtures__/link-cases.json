@@ -1,0 +1,39 @@
+{
+    "domainCases": [
+        { "name": "wy 歌单", "input": "https://music.163.com/playlist?id=65330810", "platform": "wy", "kind": "sheet", "sheetId": "65330810", "state": "OK" },
+        { "name": "wy hash 路由歌单", "input": "https://music.163.com/#/playlist?id=65330810", "platform": "wy", "kind": "sheet", "sheetId": "65330810", "state": "OK" },
+        { "name": "wy y.music 子域", "input": "https://y.music.163.com/m/playlist?id=65330810", "platform": "wy", "kind": "sheet", "sheetId": "65330810", "state": "OK" },
+        { "name": "wy 单曲", "input": "https://music.163.com/song?id=3368796065", "platform": "wy", "kind": "song", "sheetId": "3368796065", "state": "OK" },
+        { "name": "wy 榜单", "input": "https://music.163.com/discover/toplist?id=19723756", "platform": "wy", "kind": "sheet", "sheetId": "19723756", "state": "OK" },
+        { "name": "wy 短链", "input": "https://163cn.tv/abcdefg", "platform": "wy", "kind": "unknown", "sheetId": null, "state": "SHORT_LINK" },
+        { "name": "tx 歌单", "input": "https://y.qq.com/n/ryqq/playlist/8768409528", "platform": "tx", "kind": "sheet", "sheetId": "8768409528", "state": "OK" },
+        { "name": "tx 旧版歌单", "input": "https://y.qq.com/portal/playlist/123456.html", "platform": "tx", "kind": "sheet", "sheetId": "123456", "state": "OK" },
+        { "name": "tx 分享页 taoge", "input": "https://i.y.qq.com/n2/m/share/details/taoge.html?id=8768409528", "platform": "tx", "kind": "sheet", "sheetId": "8768409528", "state": "OK" },
+        { "name": "tx i.y 路径歌单", "input": "https://i.y.qq.com/n/ryqq/playlist/555", "platform": "tx", "kind": "sheet", "sheetId": "555", "state": "OK" },
+        { "name": "tx 单曲", "input": "https://y.qq.com/n/ryqq/songDetail/0039MnYb0qxYhV", "platform": "tx", "kind": "song", "sheetId": "0039MnYb0qxYhV", "state": "OK" },
+        { "name": "tx 短链", "input": "https://c6.y.qq.com/base/fcgi-bin/u?__=abcdef", "platform": "tx", "kind": "unknown", "sheetId": null, "state": "SHORT_LINK" },
+        { "name": "kg 歌单", "input": "https://www.kugou.com/yy/special/single/709458.html", "platform": "kg", "kind": "sheet", "sheetId": "709458", "state": "OK" },
+        { "name": "kg 单曲 mixsong（不是歌单）", "input": "https://www.kugou.com/mixsong/76e919b3.html", "platform": "kg", "kind": "song", "sheetId": "76e919b3", "state": "OK" },
+        { "name": "kg 短链 t1", "input": "https://t1.kugou.com/5hhxx6eEuV2", "platform": "kg", "kind": "unknown", "sheetId": null, "state": "SHORT_LINK" },
+        { "name": "kg 空壳分享页 activity", "input": "https://activity.kugou.com/share/v-xxx/index.html?specialid=-1", "platform": "kg", "kind": "unknown", "sheetId": null, "state": "UNKNOWN" },
+        { "name": "kg h5 单曲分享页", "input": "https://h5.kg.qq.com/songdetail/hash123456", "platform": "kg", "kind": "song", "sheetId": "hash123456", "state": "OK" },
+        { "name": "kg m 站非歌单", "input": "https://m.kugou.com/app/i/index.html", "platform": "kg", "kind": "unknown", "sheetId": null, "state": "UNKNOWN" },
+        { "name": "kw 歌单 www", "input": "https://www.kuwo.cn/playlist_detail/1234567", "platform": "kw", "kind": "sheet", "sheetId": "1234567", "state": "OK" },
+        { "name": "kw 歌单 m 站（带 query）", "input": "https://m.kuwo.cn/newh5app/playlist_detail/1234567?from=share", "platform": "kw", "kind": "sheet", "sheetId": "1234567", "state": "OK" },
+        { "name": "kw 单曲", "input": "https://www.kuwo.cn/play_detail/98765", "platform": "kw", "kind": "song", "sheetId": "98765", "state": "OK" },
+        { "name": "mg 歌单（只导入）", "input": "https://music.migu.cn/v3/music/playlist/150789474", "platform": "mg", "kind": "unknown", "sheetId": "150789474", "state": "IMPORT_ONLY" },
+        { "name": "hw 歌单（只导入）", "input": "https://music.cloud.huawei.com/share/list?listid=abc123", "platform": "hw", "kind": "unknown", "sheetId": "abc123", "state": "IMPORT_ONLY" },
+        { "name": "am 歌单（只导入）", "input": "https://music.apple.com/cn/playlist/pl.f4d106fed2bd41149aaacabb233eb5eb", "platform": "am", "kind": "unknown", "sheetId": "pl.f4d106fed2bd41149aaacabb233eb5eb", "state": "IMPORT_ONLY" },
+        { "name": "汽水 SSR 歌单页（可解析）", "input": "https://music.douyin.com/qishui/share/playlist?playlist_id=7434476168507637799", "platform": "qishui", "kind": "sheet", "sheetId": "7434476168507637799", "state": "OK" },
+        { "name": "汽水 SSR 单曲页（可解析）", "input": "https://music.douyin.com/qishui/share/track?track_id=7420006432714688528", "platform": "qishui", "kind": "song", "sheetId": "7420006432714688528", "state": "OK" },
+        { "name": "汽水分享短链（需跟一跳）", "input": "https://qishui.douyin.com/s/abc", "platform": "qishui", "kind": "unknown", "sheetId": null, "state": "SHORT_LINK" },
+        { "name": "变形域名 kugou.cn 不认（UNKNOWN）", "input": "https://www.kugou.cn/yy/special/single/709458.html", "platform": "unknown", "kind": "unknown", "sheetId": null, "state": "UNKNOWN" }
+    ],
+    "stateCases": [
+        { "name": "OK", "input": "https://y.qq.com/n/ryqq/playlist/8768409528", "state": "OK" },
+        { "name": "SHORT_LINK", "input": "https://163cn.tv/abcdefg", "state": "SHORT_LINK" },
+        { "name": "BARE_ID", "input": "65330810", "options": { "forcedPlatform": "wy" }, "state": "BARE_ID", "platform": "wy", "sheetId": "65330810" },
+        { "name": "UNKNOWN", "input": "https://example.com/whatever", "state": "UNKNOWN" },
+        { "name": "IMPORT_ONLY", "input": "https://music.migu.cn/v3/music/playlist/150789474", "state": "IMPORT_ONLY" }
+    ]
+}

@@ -1,0 +1,130 @@
+.setting-view--play-music-container {
+  width: 100%;
+  
+}
+
+/* 播放缓存设置块 */
+.setting-view--cache-block {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--dividerColor);
+}
+
+.setting-view--cache-title {
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.setting-view--cache-desc {
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--textSecondary, #808080);
+  margin: 0 0 8px;
+}
+
+.setting-view--cache-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  font-size: 12.5px;
+}
+
+.setting-view--cache-label {
+  width: 72px;
+  color: var(--textSecondary, #808080);
+  flex-shrink: 0;
+}
+
+.setting-view--cache-value {
+  color: var(--textColor);
+}
+
+/* 占用上限：数值输入框 + 右侧单位 */
+.setting-view--cache-number {
+  width: 120px;
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid var(--dividerColor);
+  background: var(--surfaceBg, #fff);
+  color: var(--textColor);
+  font-size: 12px;
+  padding: 0 8px;
+  outline: none;
+  transition: border-color 0.2s ease;
+
+  &:focus {
+    border-color: var(--primaryColor);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+}
+
+.setting-view--cache-unit {
+  font-size: 12px;
+  color: var(--textSecondary, #808080);
+}
+
+/* 三个操作按钮：同一行、左对齐，胶囊形，常态主题色描边 + 浅底 */
+.setting-view--cache-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  column-gap: 10px;
+  margin-top: 10px;
+}
+
+.setting-view--cache-btn {
+  height: 32px;
+  padding: 0 15px;
+  border-radius: 999px;
+  border: 1px solid var(--primaryColor);
+  background-color: var(--brandSoft);
+  color: var(--primaryColor);
+  font-size: 13px;
+  line-height: 1;
+  font-family: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all 0.2s ease;
+
+  &:hover:not(:disabled) {
+    background-color: var(--primaryColor);
+    /* 与全局 normalButton / primaryButton 的悬停反色保持一致 */
+    color: var(--headerTextColor, #fff);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+}
+
+.setting-view--cache-path {
+  margin: 6px 0 0;
+  font-size: 11px;
+  color: var(--textTertiary, #b3b3b3);
+  word-break: break-all;
+}
+
+.setting-view--cache-path-inline {
+  max-width: 380px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--textSecondary, #808080);
+  font-size: 11.5px;
+}
+
+.setting-view--cache-hint {
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: var(--textTertiary, #b3b3b3);
+}

@@ -1,0 +1,118 @@
+/**
+ * 默认封面：所有颜色都来自主题变量。
+ *
+ * - 底板 / 盘面：`--surfaceBg` + `--cardHover` 混入 `--primaryColor`；
+ * - 环线 / 阴影：`--primaryColor` 调整透明度；
+ * - 深浅模式、自选主题色切换时这些变量本身就会变，图形**无需重新渲染逻辑**。
+ *
+ * 每个变量都带 fallback：迷你模式等独立窗口不一定注入了主题变量，
+ * 缺省时退回默认的白蓝配色，而不是画出一块透明的图。
+ */
+
+.default-cover {
+    --dc-accent: var(--primaryColor, #2f9bff);
+    --dc-surface: var(--surfaceBg, #ffffff);
+    --dc-soft: var(--cardHover, #f2f3f5);
+    --dc-line: var(--dividerColor, rgba(0, 0, 0, 0.06));
+
+    position: relative;
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background:
+        radial-gradient(
+            120% 120% at 16% 10%,
+            color-mix(in srgb, var(--dc-accent) 14%, transparent),
+            transparent 62%
+        ),
+        linear-gradient(
+            150deg,
+            color-mix(in srgb, var(--dc-accent) 7%, var(--dc-surface)),
+            color-mix(in srgb, var(--dc-accent) 4%, var(--dc-soft))
+        );
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dc-line) 65%, transparent);
+
+    &__art {
+        display: block;
+        width: 100%;
+        height: 100%;
+    }
+
+    /* ── 唱片 ── */
+    &__disc {
+        fill: color-mix(in srgb, var(--dc-accent) 20%, var(--dc-surface));
+    }
+
+    &__groove {
+        fill: none;
+        stroke: color-mix(in srgb, var(--dc-accent) 32%, transparent);
+        stroke-width: 0.6;
+    }
+
+    &__gloss {
+        fill: none;
+        stroke: color-mix(in srgb, var(--dc-accent) 48%, #ffffff);
+        stroke-width: 1.1;
+        stroke-linecap: round;
+        stroke-dasharray: 44 150;
+        transform-origin: 50% 50%;
+        transform: rotate(-38deg);
+        opacity: 0.7;
+    }
+
+    &__label {
+        fill: var(--dc-accent);
+    }
+
+    &__label-inner {
+        fill: color-mix(in srgb, var(--dc-surface) 82%, transparent);
+    }
+
+    &__hole {
+        fill: color-mix(in srgb, var(--dc-accent) 55%, #000000);
+    }
+
+    &__note {
+        fill: var(--dc-surface);
+        stroke: var(--dc-surface);
+        stroke-width: 0.9;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+
+    /* ── 人像 ── */
+    &__halo {
+        fill: color-mix(in srgb, var(--dc-accent) 12%, transparent);
+        stroke: color-mix(in srgb, var(--dc-accent) 24%, transparent);
+        stroke-width: 0.8;
+    }
+
+    &__figure {
+        fill: color-mix(in srgb, var(--dc-accent) 72%, var(--dc-surface));
+    }
+
+    /* ── 卡片（歌单） ── */
+    &__card {
+        fill: color-mix(in srgb, var(--dc-accent) 10%, var(--dc-surface));
+        stroke: color-mix(in srgb, var(--dc-accent) 28%, transparent);
+        stroke-width: 0.8;
+
+        &--back {
+            fill: color-mix(in srgb, var(--dc-accent) 6%, var(--dc-soft));
+            opacity: 0.85;
+        }
+    }
+
+    &__bar {
+        fill: color-mix(in srgb, var(--dc-accent) 38%, transparent);
+    }
+
+    &__dot {
+        fill: var(--dc-accent);
+    }
+
+    &__play {
+        fill: var(--dc-surface);
+    }
+}

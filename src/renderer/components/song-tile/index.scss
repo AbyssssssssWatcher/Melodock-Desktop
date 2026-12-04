@@ -1,0 +1,96 @@
+/**
+ * 歌曲卡片（`components/song-tile`）。
+ *
+ * 竖版：1:1 封面在上、歌名 / 歌手名在下 —— 首页账号卡片区是横向滑动列表，
+ * 卡片宽度由调用方给（`flex-basis`），这里只负责内部排版，
+ * 所以**不写死宽度**，只用 `width: 100%` + `min-width: 0`。
+ */
+
+.song-tile {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+    padding: 6px;
+    border-radius: 10px;
+    background: transparent;
+    cursor: pointer;
+    transition: background-color 120ms ease;
+
+    &:hover {
+        background: var(--cardHover);
+    }
+
+    /* 键盘聚焦要能看出来：div 没有 button 的默认焦点环 */
+    &:focus-visible {
+        outline: 2px solid var(--primaryColor);
+        outline-offset: -2px;
+    }
+}
+
+.song-tile--cover {
+    /* 角标要绝对定位到右下角，封面自己必须是定位上下文 */
+    position: relative;
+    width: 100%;
+    /* 关键：封面尺寸只由卡片宽度决定，不被下方文字行数挤压 */
+    flex: none;
+    aspect-ratio: 1;
+    border-radius: 10px;
+    overflow: hidden;
+    background: var(--placeholderColor);
+
+    & img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        user-select: none;
+        -webkit-user-drag: none;
+    }
+}
+
+.song-tile--cover-fallback {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    color: var(--textTertiary);
+
+    & svg {
+        width: 26px;
+        height: 26px;
+    }
+}
+
+/**
+ * 封面右上角的来源平台角标。
+ *
+ * 角标本体（20×20 圆角方块 + 原生 icon + 半透明黑底）在
+ * `components/PlatformCoverBadge/index.scss` 里，这里不再覆盖样式 ——
+ * 歌曲卡 / 歌单卡 / 专辑卡共用同一套，位置与尺寸只维护一处。
+ */
+
+.song-tile--meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.song-tile--title {
+    font-size: 13px;
+    color: var(--textColor);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.song-tile--artist {
+    font-size: 11px;
+    color: var(--textTertiary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}

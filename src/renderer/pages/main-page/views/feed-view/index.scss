@@ -1,0 +1,94 @@
+/**
+ * feed 页（每日推荐 / 热歌速递 / 新歌推荐 / 刷歌占位）
+ *
+ * 列表部分完全复用 `MusicSheetlikeView`；「编辑 / 批量 / 换封面」这些写操作
+ * 由 `readOnly` + `hideCoverEdit` 两个 prop 关掉（**不在这里用 CSS 藏按钮**，
+ * 藏 DOM 只是视觉上没了，逻辑入口还在）。
+ */
+.feed-view-container {
+    position: relative;
+}
+
+.feed-view--sheet {
+    /* 目前不需要额外样式，保留类名是为了让后续 feed 页的局部调整有落点 */
+}
+
+/* 占位页 / 空态 / 重试块 */
+.feed-view--placeholder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 60vh;
+    padding: 48px 24px;
+    text-align: center;
+    color: var(--textSecondary);
+}
+
+.feed-view--placeholder-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 64px;
+    height: 64px;
+    margin-bottom: 6px;
+    border-radius: 18px;
+    background: linear-gradient(135deg, #6a5cff 0%, #b14bff 48%, #ff5f8f 100%);
+    color: #fff;
+
+    & svg {
+        width: 28px;
+        height: 28px;
+    }
+}
+
+.feed-view--placeholder-title {
+    margin: 0;
+    font-size: 1.45rem;
+    font-weight: 700;
+    color: var(--textColor);
+}
+
+.feed-view--placeholder-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 10px;
+
+    /* 按钮自己不要再带 margin-top，否则在横排里会错位 */
+    & .feed-view--primary,
+    & .feed-view--ghost {
+        margin-top: 0;
+    }
+}
+
+.feed-view--primary,
+.feed-view--ghost {
+    margin-top: 10px;
+    height: 32px;
+    padding: 0 18px;
+    border-radius: 999px;
+    font-size: 13px;
+    cursor: pointer;
+    border: 1px solid transparent;
+}
+
+.feed-view--primary {
+    background: var(--primaryColor);
+    color: #fff;
+
+    &:hover {
+        opacity: 0.88;
+    }
+}
+
+.feed-view--ghost {
+    background: transparent;
+    border-color: var(--dividerColor);
+    color: var(--textColor);
+
+    &:hover {
+        background: var(--cardHover);
+    }
+}

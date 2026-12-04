@@ -1,0 +1,153 @@
+.search-history--container {
+  position: absolute;
+  box-sizing: border-box;
+  /**
+   * 比输入框（展开后 244px）宽一点：
+   * 左栏历史 + 右栏平台两栏挤在 244px 里会互相压字，
+   * 300px 是"右栏只够放复选框和平台名"之后左栏还能放下一行记录的下限。
+   */
+  width: 300px;
+  height: 220px;
+  top: calc(100% + 6px);
+  left: 0;
+  border-radius: 10px;
+  padding: 12px;
+  /* 必须高于内容区，否则下拉会被下面的页面底色盖住 */
+  z-index: 3000;
+  background: var(--surfaceBg, #fff);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14);
+  border: 1px solid var(--dividerColor);
+  /* 外层不再整体滚动：滚动条要贴在"历史"那一栏里，而不是整个弹窗 */
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  /* 父级胶囊展开态是 text 光标，弹窗里应该是普通箭头 */
+  cursor: default;
+
+  & .search-history--header {
+    height: 1.6rem;
+    flex: 0 0 auto;
+    user-select: none;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+
+    & .search-history--title {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    & .search-history--header-actions {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+
+      & .search-history--header-action {
+        $size: 1.05rem;
+        width: $size;
+        height: $size;
+        opacity: 0.6;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+
+        &:hover {
+          opacity: 1;
+        }
+
+        & svg {
+          width: $size;
+          height: $size;
+        }
+      }
+    }
+  }
+
+  /**
+   * 内容区：只剩「搜索历史」一栏。
+   *
+   * 改造前这里是左右两栏（历史 + 平台勾选框），平台筛选已搬到搜索结果页顶部
+   * 的 `PlatformFilterBar`（与首页同款原生图标条），所以这里保留 flex 容器
+   * 但只有一个子元素 —— 后续如果再加分区，仍然是「左吃剩余宽度」的语义。
+   */
+  & .search-history--panels {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  & .search-history--history {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+
+    /* 空态不要被 flex 压扁 */
+    & .components--empty-container {
+      flex: 1 1 auto;
+    }
+  }
+
+  & .search-history--item {
+    flex: 0 0 auto;
+    height: 26px;
+    padding: 0 4px 0 8px;
+    border-radius: 6px;
+    font-size: 0.9rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    color: var(--textColor);
+
+    &:hover {
+      background-color: color-mix(
+        in srgb,
+        var(--primaryColor) 12%,
+        transparent
+      );
+
+      & .search-history--item-remove {
+        opacity: 1;
+      }
+    }
+
+    /* 一行一条：超长关键词省略，不换行把行高撑开 */
+    & .search-history--item-text {
+      min-width: 0;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    & .search-history--item-remove {
+      $size: 1rem;
+      flex: 0 0 auto;
+      width: $size;
+      height: $size;
+      /* 平时隐藏，悬停才出现，避免列表看起来全是 × */
+      opacity: 0;
+      transition: opacity 120ms ease-out;
+
+      & svg {
+        width: $size;
+        height: $size;
+      }
+    }
+  }
+
+  /**
+   * 平台筛选已移到搜索结果页（`PlatformFilterBar`），原来的
+   * `.search-history--platform*` 勾选框样式随组件一起删除 ——
+   * 不要再在弹窗里加平台筛选，四处筛选器的样式统一在
+   * `components/PlatformFilter/index.scss`。
+   */
+}

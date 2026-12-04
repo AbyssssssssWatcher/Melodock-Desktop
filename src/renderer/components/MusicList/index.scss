@@ -1,0 +1,487 @@
+.music-list-container {
+  width: 100%;
+  min-height: 300px;
+  /**
+   * 容器本身就是**表格宽度的参照物**（表格 `width: 100%` 相对它计算）。
+   *
+   * 一旦这里出现 padding / border（未来加行内留白时很容易顺手加），
+   * `width: 100%` + 默认 `content-box` 会把容器撑出页面右内边距，
+   * 列表右边缘就和搜索框 / 页面右边缘**对不齐**。用 border-box 把这条封死：
+   * 以后加 padding 也只会在内部收窄，不会把容器撑宽。
+   */
+  box-sizing: border-box;
+
+  /**
+   * 列宽可拖拽之后，**任何页面**都可能出现「列宽之和 > 容器」。
+   *
+   * 此时表格宽度 = 列宽之和（`table { width: 100% }` 只是下限），必须让容器
+   * 自己横向滚动，否则右侧列会被 `.page-container` 的 `overflow-x: hidden` 直接裁掉
+   * —— 用户会以为「拖出来的列没了」。
+   *
+   * `overflow-y: hidden` 是硬要求：`overflow-x: auto` 与 `overflow-y: visible`
+   * 在 CSS 里不共存（会被计算成 auto），容器会变成第二个纵向滚动源，
+   * 把虚拟滚动的「滚到底加载更多」算歪。容器高度由内容撑开，hidden 不会裁行。
+   */
+  overflow-x: auto;
+  overflow-y: hidden;
+
+  &:focus-visible {
+    outline: none;
+  }
+
+  & th {
+    position: relative;
+
+    &:not([data-id="like"]):hover {
+      background-color: var(--listHoverColor);
+
+      & .sort-container[data-sorting="false"] {
+        opacity: 0.6;
+      }
+    }
+
+    & .sort-container {
+      position: absolute;
+      right: 2px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 1rem;
+      height: 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0.8;
+
+      & svg {
+        width: 0.6rem;
+        height: 0.6rem;
+      }
+
+      &[data-sorting="false"] {
+        opacity: 0;
+      }
+    }
+
+    /**
+     * 列宽拖拽手柄（每个 `<th>` 右边界一个）。
+     *
+     * - 8px 宽热区 + `cursor: col-resize`，比 2px 的可点范围大得多（2px 根本抓不住）；
+     * - 视觉上只在 hover / 拖拽中画一条 2px 主题色细线，平时完全不可见，
+     *   不改变表头的观感；
+     * - `touch-action: none` 让触控板的拖拽不会被浏览器的滚动接管；
+     * - `user-select: none` 防止拖拽时把表头文字选中。
+     *
+     * ⚠️ 它是 `<th>` 里的 `div`，**不是单元格** —— td/th/col 仍严格是 6/6/6，
+     * `__tests__/row-structure.test.ts` 会把「多一个单元格」当场判红。
+     */
+    & .music-list-column-resizer {
+      position: absolute;
+      top: 0;
+      right: 0;
+      z-index: 3;
+      width: 8px;
+      height: 100%;
+      cursor: col-resize;
+      user-select: none;
+      touch-action: none;
+
+      &::after {
+        content: "";
+        position: absolute;
+        top: 20%;
+        right: 3px;
+        width: 2px;
+        height: 60%;
+        border-radius: 1px;
+        background-color: var(--primaryColor);
+        opacity: 0;
+        transition: opacity 0.12s ease;
+      }
+
+      &:hover::after,
+      &[data-resizing="true"]::after {
+        opacity: 0.75;
+      }
+    }
+
+    &[data-resizing="true"] {
+      background-color: var(--listHoverColor);
+    }
+  }
+
+  & tr {
+    position: relative;
+  }
+
+  /**
+   * 序号列表头：显示「共 N 首」而不是 `#`。
+   *
+   * - 字号小一号（12px）：这句是**统计信息**，不该和列名同等醒目；
+   * - `white-space: nowrap`：四位数（「共 1234 首」）必须一行显示完，
+   *   换行会把 2.6rem 的表头行高撑破；
+   * - 左右 padding 收到 8px（全局 th 是 12px）：为「共 1234 首」让出 8px，
+   *   配合列宽 88px 后内容区 72px > 实测需求 60px（宽字体也装得下）。
+   */
+  & th[data-id="index"] {
+    padding: 0 8px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  & td {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /**
+   * 多选模式的复选框（`selectable` 时序号列渲染的 `input.music-list--checkbox`）。
+   *
+   * ## 为什么需要这一段
+   *
+   * 这**不是装饰，是覆盖全局样式**。`document/styles/components.scss` 里有一条
+   * 给文本输入框用的全局规则：
+   *
+   * ```scss
+   * input { padding: 0.4rem 0.6rem; border: 1px solid var(--dividerColor);
+   *         border-radius: 6px; background: var(--placeholderColor); }
+   * ```
+   *
+   * 它没有限定 `type`，于是原生复选框也被套上：13px 的勾选框加上
+   * 左右 9.6px / 上下 6.4px 的内边距和描边灰底，在 88px 宽的序号列里会撑成
+   * 约 32×23 的**灰色方块**，肉眼根本认不出是复选框（点了能勾，但没人知道能点）。
+   * 之前 `.music-list--checkbox` 这个类名在全仓没有任何 CSS，就是这个状态。
+   *
+   * ## 为什么挂在 `.music-list-container` 下（而不是裸类名）
+   *
+   * 要和全局规则比优先级：
+   * - `input` 是 (0,0,1)，`.music-list--checkbox` 是 (0,1,0) 本来就能赢；
+   * - 但 `input:focus` 是 (0,1,1)，与 `.music-list--checkbox:focus` **同级**，
+   *   同级就变成「谁后加载谁赢」—— 而 `components.scss` 与本文件的加载顺序
+   *   取决于打包入口顺序，不该赌。
+   *
+   * 挂在 `.music-list-container` 下后是 (0,2,0) / focus 时 (0,2,1)，
+   * 无条件压过全局规则，和加载顺序无关。
+   *
+   * ## 为什么放在公共组件里
+   *
+   * 歌单页（`MusicSheetlikeView`）、歌手页、专辑页三处都用到这个复选框，
+   * 写在任何一个页面的作用域下都只能救一处。
+   */
+  & .music-list--checkbox {
+    width: 15px;
+    height: 15px;
+    padding: 0;
+    margin: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    /* 勾选/聚焦的强调色跟随主题（Chromium 支持 accent-color） */
+    accent-color: var(--primaryColor);
+    cursor: pointer;
+    vertical-align: middle;
+
+    /* 全局 `input:focus` 有一圈主题色 box-shadow，在 15px 的复选框上会糊成一片 */
+    &:focus {
+      box-shadow: none;
+    }
+  }
+
+  & .music-list-operations {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  // 旧版 tanstack 内置 resizer（已被 `music-list-column-resizer` 取代，保留注释说明来龙去脉）
+  // & .resizer { position: absolute; right: 0; ... cursor: col-resize; }
+}
+
+/**
+ * 标题单元格：封面 + 歌名
+ *
+ * 行高由 tables.scss 的 tbody tr 控制（4rem），这里只负责横向排布。
+ * 封面用 flex:none 固定尺寸，歌名 min-width:0 + 省略号，
+ * 否则长歌名会把封面挤扁。
+ */
+.music-list-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.music-list-title--cover {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+  overflow: hidden;
+  background-color: var(--placeholderColor);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  & img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  /* 主题化默认封面：铺满 36px 格子，不继承上面那条 16px 图标的尺寸 */
+  & > .default-cover > svg {
+    width: 100%;
+    height: 100%;
+    opacity: 1;
+    color: inherit;
+  }
+
+  & svg {
+    width: 16px;
+    height: 16px;
+    opacity: 0.45;
+    color: var(--textSecondary);
+  }
+}
+
+.music-list-title--text-group {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.music-list-title--text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  line-height: 1.25;
+  color: var(--textColor);
+}
+
+/**
+ * 歌名行：歌名 + 来源平台角标。
+ *
+ * 单独包一层 flex 只为了「歌名可以省略号截断、角标不被压扁」。
+ * 不这么做的话，长歌名会把角标挤出可视区，而角标恰好是搜索页
+ * 用来区分「同一首歌来自哪个平台」的唯一线索。
+ */
+.music-list-title--text-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.music-list-title--text-row > .music-list-title--text {
+  flex: 0 1 auto;
+}
+
+.music-list-title--source {
+  flex: none;
+}
+
+/* 歌手名：比歌名小一号、更淡，跟在歌名下面（对齐网易云） */
+.music-list-title--artist {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  line-height: 1.2;
+  color: var(--textSecondary);
+}
+
+
+/**
+ * 行尾操作区
+ *
+ * 收藏常驻，下载/添加/更多默认透明且不接收鼠标事件，
+ * 鼠标悬停这一行才淡入 —— 否则每行四个按钮会把列表搅得很吵。
+ */
+.music-list-ops {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  /* 收藏与右侧按钮组之间也留出可辨识的间隔 */
+  gap: 6px;
+}
+
+.music-list-ops--hover {
+  display: flex;
+  align-items: center;
+  /* 用户反馈「按钮挨太紧」：2px → 6px（单按钮仍 24px） */
+  gap: 6px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+
+tr:hover .music-list-ops--hover,
+tr[data-active="true"] .music-list-ops--hover {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.music-list-ops--btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--textSecondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+
+  &:hover {
+    background: var(--listActiveColor);
+    color: var(--textColor);
+  }
+}
+
+/**
+ * 拖动排序手柄（「三」形三条横线）。
+ *
+ * 按钮本身可拖：整行 `draggable` 会让人误选中文字，手柄给一个明确的抓取点。
+ */
+.music-list-ops--drag {
+  cursor: grab;
+
+  &:active {
+    cursor: grabbing;
+  }
+
+  & .music-list-ops--drag-icon {
+    width: 16px;
+    height: 16px;
+    display: block;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+  }
+}
+
+.music-list-drag-receiver {
+  position: absolute;
+  left: 0;
+  height: 12px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+
+  & .music-list-drag-receiver-content {
+    width: 100%;
+    height: 2px;
+    background-color: var(--primaryColor);
+    pointer-events: none;
+  }
+}
+
+.music-list-drag-receiver-top {
+  top: -6px;
+}
+
+/**
+ * 追加了外部列（下载页 / 本地音乐页的「文件信息」三列）时的容器行为。
+ *
+ * ## 为什么要横向滚动
+ * 最小窗口是 1050px：侧栏 200 + 内容页左右 padding 各 24，表格可用宽度约 800。
+ * 原本 5 列已经吃掉 772，再加三列必然放不下。而 `.page-container` 是
+ * `overflow-x: hidden`（见 main-page/index.scss），不在这里兜住的话，
+ * 右侧的音质列会被**直接裁掉**，连滚动条都不会出现 —— 用户会以为列没加成功。
+ *
+ * ## 为什么显式写 `overflow-y: hidden`
+ * `overflow-x: auto` 配 `overflow-y: visible` 在 CSS 里不成立，计算时会变成
+ * `auto`，容器自己就成了竖向滚动容器，而虚拟滚动的滚动元素是 `#page-container`
+ * —— 两个竖向滚动源会把「滚到底加载更多 / 命中位置」算歪。
+ * 容器的纵向尺寸由内容撑开（表格高度 = 总行高），`hidden` 不会裁掉任何一行。
+ */
+.music-list-container--with-extra-columns {
+  overflow-x: auto;
+  overflow-y: hidden;
+
+  /**
+   * 外部列不参与排序，表头就别再闪现排序箭头。
+   *
+   * 用 id 前缀（`file-`）而不是逐个列 id：新增同类列只要沿用前缀就自动生效。
+   * `display: none` 会盖住上面 `:hover` 里把箭头 opacity 提到 0.6 的规则，
+   * 因为那是改透明度、元素看不见才是真的看不见。
+   */
+  & th[data-id^="file-"] .sort-container {
+    display: none;
+  }
+}
+
+.music-list-drag-receiver-bottom {
+  bottom: -6px;
+}
+
+/* ------------------------------------------------------------------ */
+/* 行级拖拽落点指示（**不新增任何单元格 / 列**）                        */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 拖拽排序时「会插在这一行的上面 / 下面」的 2px 提示线。
+ *
+ * ## 为什么画在 `td` 上，而不是 `tr` 的 `::before` / `box-shadow`
+ *
+ * - `tr::before` 在表格里会被当成**匿名表格单元格**渲染 —— 凭空多一列，
+ *   正是本轮 P0 要修的问题（数据行 8 td vs 表头 6 th）；
+ * - `box-shadow` 在 `border-collapse: collapse` 的行上不可靠（Chromium 常常不画）；
+ * - `td` 的 `background-image` 层层都稳定绘制，且**不占位、不加列**。
+ *
+ * 行上的 `data-drop-edge` 由 `MusicListRow` 写（`top` / `bottom`），
+ * 由行级 `dragover` 判定（指针在行的上半 / 下半），drop 之后立即清除。
+ */
+.music-list-container tr[data-drop-edge="top"] > td {
+  background-image: linear-gradient(
+    to bottom,
+    var(--primaryColor) 0,
+    var(--primaryColor) 2px,
+    transparent 2px
+  );
+}
+
+.music-list-container tr[data-drop-edge="bottom"] > td {
+  background-image: linear-gradient(
+    to top,
+    var(--primaryColor) 0,
+    var(--primaryColor) 2px,
+    transparent 2px
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* 拖拽列宽期间的全局状态                                              */
+/* ------------------------------------------------------------------ */
+
+/**
+ * `document.documentElement` 上的 `data-ml-col-resizing` 由 `index.tsx` 在
+ * pointerdown / pointerup 时写入 / 移除。
+ *
+ * 目的有二：
+ * 1. 拖拽中**禁止选中文本**（否则鼠标划过表头/行会把文字刷成蓝色）；
+ * 2. 光标全程保持 `col-resize`，即使指针移出手柄 8px 热区也不闪回箭头。
+ *
+ * 只在拖拽期间存在，不影响任何静态样式。
+ */
+html[data-ml-col-resizing="true"],
+html[data-ml-col-resizing="true"] body {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+
+html[data-ml-col-resizing="true"] .music-list-container,
+html[data-ml-col-resizing="true"] .music-list-container * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}

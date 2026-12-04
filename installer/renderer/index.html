@@ -1,0 +1,1165 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+    <head>
+        <meta charset="UTF-8" />
+        <!--
+            安装器是本机静态页面，不加载任何远程资源：
+            default-src 'none' 把一切默认关掉，只放开内联样式/脚本与本地图片。
+            内联脚本是刻意的（单文件界面，不引打包器）。
+        -->
+        <meta
+            http-equiv="Content-Security-Policy"
+            content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src file: data:;"
+        />
+        <title>MeloDock 安装程序</title>
+        <style>
+            :root {
+                --brand-gradient: linear-gradient(135deg, #6a5cff 0%, #b14bff 48%, #ff5f8f 100%);
+                --text-primary: #18181a;
+                --text-secondary: rgba(24, 24, 26, 0.55);
+                --text-tertiary: rgba(24, 24, 26, 0.38);
+                --divider: rgba(24, 24, 26, 0.1);
+                --divider-strong: rgba(24, 24, 26, 0.12);
+            }
+
+            * {
+                box-sizing: border-box;
+            }
+
+            html,
+            body {
+                margin: 0;
+                padding: 0;
+                width: 100%;
+                height: 100%;
+                overflow: hidden;
+                background: transparent;
+            }
+
+            body {
+                font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+                color: var(--text-primary);
+                font-size: 13px;
+                -webkit-font-smoothing: antialiased;
+                user-select: none;
+                cursor: default;
+            }
+
+            /* ---------------------------------------------------------------- */
+            /* 窗口外壳：圆角由 CSS 画（窗口本身 frame:false + transparent）      */
+            /* ---------------------------------------------------------------- */
+            .window {
+                position: relative;
+                display: flex;
+                flex-direction: column;
+                width: 100%;
+                height: 100%;
+                border-radius: 14px;
+                overflow: hidden;
+                /* 品牌渐变压淡：顶部蓝紫 → 中段乳白 → 底部淡粉，再叠一层底红晕 */
+                background:
+                    radial-gradient(
+                        ellipse 120% 62% at 50% 118%,
+                        rgba(255, 95, 143, 0.18),
+                        rgba(255, 95, 143, 0) 70%
+                    ),
+                    linear-gradient(180deg, #eef0ff 0%, #fdfcfa 46%, #fff7f8 100%);
+                box-shadow: inset 0 0 0 1px rgba(24, 24, 26, 0.08);
+            }
+
+            /* ---------------------------------------------------------------- */
+            /* 标题栏：整条可拖动，只有关闭按钮是 no-drag                          */
+            /* ---------------------------------------------------------------- */
+            .titlebar {
+                flex: 0 0 auto;
+                height: 44px;
+                display: flex;
+                align-items: center;
+                justify-content: flex-end;
+                padding: 0 10px;
+                -webkit-app-region: drag;
+            }
+
+            .icon-btn {
+                -webkit-app-region: no-drag;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                width: 30px;
+                height: 30px;
+                padding: 0;
+                border: none;
+                border-radius: 50%;
+                background: transparent;
+                color: rgba(24, 24, 26, 0.5);
+                cursor: pointer;
+                transition: background 0.16s ease, color 0.16s ease;
+            }
+
+            .icon-btn:hover:not(:disabled) {
+                background: rgba(24, 24, 26, 0.07);
+                color: var(--text-primary);
+            }
+
+            .icon-btn:disabled {
+                opacity: 0.32;
+                cursor: default;
+            }
+
+            .body {
+                flex: 1;
+                display: flex;
+                min-height: 0;
+                padding-bottom: 6px;
+            }
+
+            /* ---------------------------------------------------------------- */
+            /* 左侧品牌区                                                        */
+            /* ---------------------------------------------------------------- */
+            .brand {
+                flex: 0 0 auto;
+                width: 266px;
+                display: flex;
+                flex-direction: column;
+                padding: 2px 26px 26px 34px;
+                border-right: 1px solid rgba(24, 24, 26, 0.06);
+            }
+
+            .brand__logo {
+                width: 74px;
+                height: 74px;
+                border-radius: 20px;
+                object-fit: cover;
+                background: #fff;
+                box-shadow: 0 10px 24px rgba(106, 92, 255, 0.22);
+            }
+
+            .brand__logo--empty {
+                background: var(--brand-gradient);
+            }
+
+            .brand__name {
+                margin-top: 18px;
+                font-size: 25px;
+                font-weight: 700;
+                letter-spacing: -0.02em;
+                line-height: 1.1;
+            }
+
+            .brand__tagline {
+                margin-top: 8px;
+                font-size: 12.5px;
+                color: var(--text-secondary);
+            }
+
+            .brand__version {
+                display: inline-flex;
+                align-self: flex-start;
+                margin-top: 14px;
+                padding: 3px 10px;
+                border-radius: 999px;
+                background: rgba(24, 24, 26, 0.05);
+                font-size: 11.5px;
+                color: var(--text-tertiary);
+                font-variant-numeric: tabular-nums;
+            }
+
+            .brand__spacer {
+                flex: 1;
+            }
+
+            /* ---------------------------------------------------------------- */
+            /* 右侧内容区（三页共用同一窗口，只切 active）                        */
+            /* ---------------------------------------------------------------- */
+            .content {
+                flex: 1;
+                min-width: 0;
+                display: flex;
+                flex-direction: column;
+                padding: 2px 36px 20px 34px;
+            }
+
+            .page {
+                display: none;
+                flex: 1;
+                flex-direction: column;
+                min-height: 0;
+            }
+
+            .page.is-active {
+                display: flex;
+                animation: page-in 0.26s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+            }
+
+            /* 页面主体垂直居中：路径页/完成页内容少，顶对齐会留一大片空白 */
+            .page__inner {
+                flex: 1;
+                min-height: 0;
+                display: flex;
+                flex-direction: column;
+                justify-content: center;
+            }
+
+            @keyframes page-in {
+                from {
+                    opacity: 0;
+                    transform: translateY(6px);
+                }
+                to {
+                    opacity: 1;
+                    transform: translateY(0);
+                }
+            }
+
+            h1 {
+                margin: 0 0 8px;
+                font-size: 21px;
+                font-weight: 650;
+                letter-spacing: -0.01em;
+            }
+
+            .sub {
+                margin: 0 0 20px;
+                font-size: 12.5px;
+                line-height: 1.65;
+                color: var(--text-secondary);
+            }
+
+            .sub--tight {
+                margin-bottom: 14px;
+            }
+
+            /* 路径选择行 */
+            .field {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+            }
+
+            .path-input {
+                flex: 1;
+                min-width: 0;
+                height: 40px;
+                padding: 0 14px;
+                border: 1px solid var(--divider);
+                border-radius: 12px;
+                background: rgba(255, 255, 255, 0.78);
+                color: var(--text-primary);
+                font-family: inherit;
+                font-size: 12.5px;
+                outline: none;
+                cursor: default;
+                transition: border-color 0.16s ease, box-shadow 0.16s ease;
+            }
+
+            .path-input:focus {
+                border-color: rgba(106, 92, 255, 0.45);
+                box-shadow: 0 0 0 3px rgba(106, 92, 255, 0.1);
+            }
+
+            .field .btn {
+                height: 40px;
+                padding: 0 18px;
+            }
+
+            .hint {
+                margin-top: 10px;
+                font-size: 12px;
+                color: var(--text-tertiary);
+                font-variant-numeric: tabular-nums;
+            }
+
+            .notice {
+                margin-top: 14px;
+                padding: 10px 14px;
+                border-radius: 12px;
+                font-size: 12px;
+                line-height: 1.6;
+            }
+
+            .notice[hidden] {
+                display: none;
+            }
+
+            .notice--info {
+                background: rgba(106, 92, 255, 0.08);
+                color: rgba(62, 50, 168, 0.94);
+            }
+
+            .notice--warn {
+                background: rgba(255, 159, 67, 0.14);
+                color: #8a5400;
+            }
+
+            .notice--error {
+                background: rgba(255, 77, 79, 0.1);
+                color: #c0392b;
+                word-break: break-all;
+            }
+
+            /* 按钮：与主页 .home-view--refresh 同一套视觉语言 */
+            .btn {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 6px;
+                height: 38px;
+                padding: 0 22px;
+                border: 1px solid transparent;
+                border-radius: 999px;
+                font-family: inherit;
+                font-size: 13px;
+                font-weight: 500;
+                line-height: 1;
+                white-space: nowrap;
+                cursor: pointer;
+                transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease,
+                    border-color 0.18s ease;
+            }
+
+            .btn--primary {
+                background: var(--brand-gradient);
+                color: #fff;
+                box-shadow: 0 6px 16px rgba(106, 92, 255, 0.24);
+            }
+
+            .btn--primary:hover:not(:disabled) {
+                transform: translateY(-1px);
+                box-shadow: 0 10px 22px rgba(106, 92, 255, 0.3);
+            }
+
+            .btn--primary:active:not(:disabled) {
+                transform: translateY(0);
+                box-shadow: 0 4px 12px rgba(106, 92, 255, 0.24);
+            }
+
+            .btn--ghost {
+                background: transparent;
+                border-color: var(--divider-strong);
+                color: var(--text-primary);
+            }
+
+            .btn--ghost:hover:not(:disabled) {
+                background: rgba(24, 24, 26, 0.04);
+            }
+
+            .btn:disabled {
+                opacity: 0.5;
+                cursor: default;
+                transform: none;
+            }
+
+            .btn:focus-visible,
+            .icon-btn:focus-visible {
+                outline: 2px solid rgba(106, 92, 255, 0.55);
+                outline-offset: 2px;
+            }
+
+            .spacer {
+                flex: 1;
+                min-height: 16px;
+            }
+
+            .actions {
+                display: flex;
+                align-items: center;
+                justify-content: flex-end;
+                gap: 10px;
+                min-height: 38px;
+            }
+
+            .actions__note {
+                margin-right: auto;
+                font-size: 12px;
+                color: var(--text-tertiary);
+            }
+
+            /* 进度页 */
+            .progress {
+                position: relative;
+                height: 8px;
+                border-radius: 999px;
+                background: rgba(24, 24, 26, 0.08);
+                overflow: hidden;
+            }
+
+            .progress__fill {
+                position: relative;
+                height: 100%;
+                width: 0%;
+                border-radius: inherit;
+                background: linear-gradient(90deg, #6a5cff 0%, #b14bff 55%, #ff5f8f 100%);
+                transition: width 0.25s cubic-bezier(0.22, 0.61, 0.36, 1);
+                overflow: hidden;
+            }
+
+            .progress__fill::after {
+                content: "";
+                position: absolute;
+                inset: 0;
+                background: linear-gradient(
+                    90deg,
+                    rgba(255, 255, 255, 0) 0%,
+                    rgba(255, 255, 255, 0.45) 50%,
+                    rgba(255, 255, 255, 0) 100%
+                );
+                transform: translateX(-100%);
+                animation: shimmer 1.5s linear infinite;
+            }
+
+            @keyframes shimmer {
+                to {
+                    transform: translateX(100%);
+                }
+            }
+
+            .progress-meta {
+                display: flex;
+                align-items: baseline;
+                justify-content: space-between;
+                gap: 16px;
+                margin-top: 10px;
+                font-size: 12px;
+                color: var(--text-secondary);
+            }
+
+            .progress-meta__percent {
+                flex: 0 0 auto;
+                font-weight: 600;
+                color: #7a51ff;
+                font-variant-numeric: tabular-nums;
+            }
+
+            .progress-meta__file {
+                flex: 1;
+                min-width: 0;
+                text-align: right;
+                color: var(--text-tertiary);
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            /* 完成页 */
+            .done-badge {
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                width: 54px;
+                height: 54px;
+                margin-bottom: 18px;
+                border-radius: 50%;
+                background: var(--brand-gradient);
+                color: #fff;
+                box-shadow: 0 10px 26px rgba(177, 75, 255, 0.28);
+                animation: pop 0.34s cubic-bezier(0.2, 1.2, 0.4, 1) both;
+            }
+
+            @keyframes pop {
+                from {
+                    opacity: 0;
+                    transform: scale(0.72);
+                }
+                to {
+                    opacity: 1;
+                    transform: scale(1);
+                }
+            }
+
+            .checkbox {
+                display: inline-flex;
+                align-items: center;
+                gap: 9px;
+                margin-top: 4px;
+                font-size: 13px;
+                cursor: pointer;
+            }
+
+            .checkbox input {
+                width: 16px;
+                height: 16px;
+                margin: 0;
+                accent-color: #8b53ff;
+                cursor: pointer;
+            }
+
+            /* 卸载页：两类用户数据的保留选项，沿用安装页的品牌变量 */
+            .option-list {
+                display: flex;
+                flex-direction: column;
+                gap: 10px;
+                margin-top: 16px;
+            }
+
+            .option {
+                border: 1px solid var(--divider);
+                border-radius: 10px;
+                padding: 11px 14px;
+                background: rgba(255, 255, 255, 0.55);
+            }
+
+            .option .checkbox {
+                margin-top: 0;
+                font-weight: 600;
+                color: var(--text-primary);
+            }
+
+            .option__desc {
+                margin: 6px 0 0 25px;
+                font-size: 12px;
+                line-height: 1.55;
+                color: var(--text-secondary);
+                word-break: break-all;
+            }
+        </style>
+    </head>
+    <body>
+        <div class="window">
+            <header class="titlebar">
+                <button id="close-btn" class="icon-btn" type="button" title="关闭" aria-label="关闭">
+                    <svg width="11" height="11" viewBox="0 0 11 11" aria-hidden="true">
+                        <path
+                            d="M1 1l9 9M10 1l-9 9"
+                            stroke="currentColor"
+                            stroke-width="1.4"
+                            stroke-linecap="round"
+                            fill="none"
+                        />
+                    </svg>
+                </button>
+            </header>
+
+            <div class="body">
+                <aside class="brand">
+                    <img id="brand-logo" class="brand__logo" alt="MeloDock" />
+                    <div class="brand__name">MeloDock</div>
+                    <div class="brand__tagline">本地音乐播放器</div>
+                    <div id="brand-version" class="brand__version">v0.0.0</div>
+                    <div class="brand__spacer"></div>
+                </aside>
+
+                <main class="content">
+                    <!-- 第一页：选择安装位置 -->
+                    <section id="page-path" class="page is-active" data-page="path">
+                        <div class="page__inner">
+                            <h1>选择安装位置</h1>
+                            <p class="sub">
+                                MeloDock 会安装到系统程序目录（Program Files）下的 MeloDock
+                                文件夹，安装时 Windows 会请求一次管理员权限。换成别的文件夹时会自动补上
+                                MeloDock 子目录，程序文件不会散落出来。
+                            </p>
+
+                            <div class="field">
+                                <input
+                                    id="path-input"
+                                    class="path-input"
+                                    type="text"
+                                    readonly
+                                    spellcheck="false"
+                                    aria-label="安装路径"
+                                />
+                                <button id="browse-btn" class="btn btn--ghost" type="button">浏览…</button>
+                            </div>
+
+                            <div id="path-hint" class="hint"></div>
+                            <div id="path-notice" class="notice" hidden></div>
+                            <div id="path-error" class="notice notice--error" hidden></div>
+                        </div>
+
+                        <div class="actions">
+                            <button id="cancel-btn" class="btn btn--ghost" type="button">取消</button>
+                            <button id="install-btn" class="btn btn--primary" type="button">安装</button>
+                        </div>
+                    </section>
+
+                    <!-- 第二页：安装进度 -->
+                    <section id="page-progress" class="page" data-page="progress">
+                        <div class="page__inner">
+                            <h1>正在安装</h1>
+                            <p id="progress-label" class="sub sub--tight">正在准备…</p>
+
+                            <div
+                                class="progress"
+                                role="progressbar"
+                                aria-valuemin="0"
+                                aria-valuemax="100"
+                                aria-valuenow="0"
+                            >
+                                <div id="progress-fill" class="progress__fill"></div>
+                            </div>
+                            <div class="progress-meta">
+                                <span id="progress-percent" class="progress-meta__percent">0%</span>
+                                <span id="progress-file" class="progress-meta__file"></span>
+                            </div>
+                        </div>
+
+                        <div class="actions">
+                            <span class="actions__note">安装过程中请不要关闭窗口</span>
+                        </div>
+                    </section>
+
+                    <!-- 第三页：完成 -->
+                    <section id="page-complete" class="page" data-page="complete">
+                        <div class="page__inner">
+                            <div class="done-badge" aria-hidden="true">
+                                <svg width="24" height="24" viewBox="0 0 24 24">
+                                    <path
+                                        d="M4.5 12.5l5 5 10-11"
+                                        stroke="currentColor"
+                                        stroke-width="2.4"
+                                        stroke-linecap="round"
+                                        stroke-linejoin="round"
+                                        fill="none"
+                                    />
+                                </svg>
+                            </div>
+                            <h1 id="complete-title">安装完成</h1>
+                            <p id="complete-sub" class="sub">MeloDock 已经安装好了。</p>
+                            <div id="complete-warnings" class="notice notice--warn" hidden></div>
+
+                            <label id="launch-row" class="checkbox">
+                                <input id="launch-check" type="checkbox" checked />
+                                <span>立即启动 MeloDock</span>
+                            </label>
+                        </div>
+
+                        <div class="actions">
+                            <button id="finish-btn" class="btn btn--primary" type="button">完成</button>
+                        </div>
+                    </section>
+
+                    <!-- 第四页：卸载确认（--uninstall 模式的首屏，与安装页同一套样式） -->
+                    <section id="page-uninstall" class="page" data-page="uninstall">
+                        <div class="page__inner">
+                            <h1>卸载 MeloDock</h1>
+                            <p class="sub">
+                                确定要卸载 MeloDock <span id="uninstall-version"></span> 吗？
+                                程序文件会被删除，下面的本地数据可以按你的选择保留。
+                            </p>
+
+                            <div class="option-list">
+                                <div class="option">
+                                    <label class="checkbox">
+                                        <input id="keep-account-check" type="checkbox" checked />
+                                        <span>保留账号登录、收藏歌单与软件设置</span>
+                                    </label>
+                                    <p id="account-info" class="option__desc">正在检测…</p>
+                                </div>
+                                <div class="option">
+                                    <label class="checkbox">
+                                        <input id="keep-cache-check" type="checkbox" checked />
+                                        <span>保留歌曲缓存（不包含下载的歌曲）</span>
+                                    </label>
+                                    <p id="cache-info" class="option__desc">正在检测…</p>
+                                </div>
+                            </div>
+
+                            <div id="download-note" class="notice" hidden></div>
+                            <div id="uninstall-install-dir" class="hint"></div>
+                            <div id="uninstall-error" class="notice notice--error" hidden></div>
+                        </div>
+
+                        <div class="actions">
+                            <button id="uninstall-cancel-btn" class="btn btn--ghost" type="button">取消</button>
+                            <button id="uninstall-confirm-btn" class="btn btn--primary" type="button">
+                                确认卸载
+                            </button>
+                        </div>
+                    </section>
+                </main>
+            </div>
+        </div>
+
+        <script>
+            (() => {
+                "use strict";
+
+                /** 主进程通过 preload 暴露的唯一 API */
+                const api = window.installer;
+
+                const pages = {
+                    path: document.getElementById("page-path"),
+                    progress: document.getElementById("page-progress"),
+                    complete: document.getElementById("page-complete"),
+                    uninstall: document.getElementById("page-uninstall"),
+                };
+
+                const ui = {
+                    closeBtn: document.getElementById("close-btn"),
+                    logo: document.getElementById("brand-logo"),
+                    version: document.getElementById("brand-version"),
+                    pathInput: document.getElementById("path-input"),
+                    pathHint: document.getElementById("path-hint"),
+                    pathNotice: document.getElementById("path-notice"),
+                    pathError: document.getElementById("path-error"),
+                    browseBtn: document.getElementById("browse-btn"),
+                    cancelBtn: document.getElementById("cancel-btn"),
+                    installBtn: document.getElementById("install-btn"),
+                    progressLabel: document.getElementById("progress-label"),
+                    progressFill: document.getElementById("progress-fill"),
+                    progressPercent: document.getElementById("progress-percent"),
+                    progressFile: document.getElementById("progress-file"),
+                    progressBar: document.querySelector(".progress"),
+                    completeSub: document.getElementById("complete-sub"),
+                    completeWarnings: document.getElementById("complete-warnings"),
+                    launchCheck: document.getElementById("launch-check"),
+                    launchRow: document.getElementById("launch-row"),
+                    finishBtn: document.getElementById("finish-btn"),
+                    completeTitle: document.getElementById("complete-title"),
+                    uninstallVersion: document.getElementById("uninstall-version"),
+                    accountInfo: document.getElementById("account-info"),
+                    cacheInfo: document.getElementById("cache-info"),
+                    downloadNote: document.getElementById("download-note"),
+                    uninstallInstallDir: document.getElementById("uninstall-install-dir"),
+                    uninstallError: document.getElementById("uninstall-error"),
+                    keepAccountCheck: document.getElementById("keep-account-check"),
+                    keepCacheCheck: document.getElementById("keep-cache-check"),
+                    uninstallCancelBtn: document.getElementById("uninstall-cancel-btn"),
+                    uninstallConfirmBtn: document.getElementById("uninstall-confirm-btn"),
+                };
+
+                const state = {
+                    /** @type {any} */
+                    info: null,
+                    dir: "",
+                    busy: false,
+                    /** @type {"install"|"uninstall"} */
+                    mode: "install",
+                };
+
+                /** 把字节数换算成「约 xx MB」里的数字 */
+                function formatMegabytes(bytes) {
+                    return Math.max(1, Math.round(Number(bytes || 0) / 1048576));
+                }
+
+                /**
+                 * 把剩余字节数说成人话（≥1GB 用 GB，否则用 MB）。
+                 * @param {number|null} bytes 剩余字节
+                 * @returns {string} 形如「所在磁盘剩余 120.4 GB」；取不到时返回空串
+                 */
+                function describeFreeSpace(bytes) {
+                    if (typeof bytes !== "number" || !Number.isFinite(bytes) || bytes <= 0) {
+                        return "";
+                    }
+                    const gigabytes = bytes / 1073741824;
+                    const text =
+                        gigabytes >= 1
+                            ? `${gigabytes.toFixed(1)} GB`
+                            : `${Math.max(1, Math.round(bytes / 1048576))} MB`;
+                    return `所在磁盘剩余 ${text}`;
+                }
+
+                /**
+                 * 刷新路径下方的空间提示。
+                 * @param {number|null} freeBytes 目标磁盘剩余字节
+                 */
+                function renderHint(freeBytes) {
+                    const info = state.info;
+                    const required = info ? Number(info.requiredBytes) || 0 : 0;
+                    const parts = [
+                        `需要约 ${formatMegabytes(required)} MB 可用空间`,
+                        `共 ${info ? info.fileCount : 0} 个文件`,
+                    ];
+                    const free = describeFreeSpace(freeBytes);
+                    if (free) {
+                        parts.push(free);
+                    }
+                    ui.pathHint.textContent = parts.join(" · ");
+                    return typeof freeBytes === "number" && freeBytes > 0 ? freeBytes : null;
+                }
+
+                /**
+                 * 切换页面（同一窗口内，不新开窗口）。
+                 * @param {"path"|"progress"|"complete"} name 页面名
+                 */
+                function showPage(name) {
+                    Object.keys(pages).forEach((key) => {
+                        pages[key].classList.toggle("is-active", key === name);
+                    });
+                }
+
+                /** 显示/隐藏错误条 */
+                function setError(message) {
+                    if (!message) {
+                        ui.pathError.hidden = true;
+                        ui.pathError.textContent = "";
+                        return;
+                    }
+                    ui.pathError.hidden = false;
+                    ui.pathError.textContent = message;
+                }
+
+                /** 设置提示条（信息 / 警告 / 隐藏） */
+                function setNotice(kind, message) {
+                    if (!kind || !message) {
+                        ui.pathNotice.hidden = true;
+                        ui.pathNotice.textContent = "";
+                        ui.pathNotice.className = "notice";
+                        return;
+                    }
+                    ui.pathNotice.hidden = false;
+                    ui.pathNotice.textContent = message;
+                    ui.pathNotice.className = `notice notice--${kind}`;
+                }
+
+                /**
+                 * 把「目录状态」+「路径是否被补过子目录」翻译成界面上的提示。
+                 *
+                 * 顺序即优先级：写不进去（含提权仍失败）> 自动补子目录 > 覆盖安装 /
+                 * 目录里有别的文件。补子目录那条一定要说清「补了什么」，
+                 * 否则用户看到自己选的路径变了会以为选错。
+                 *
+                 * @param {any} existing `inspectDirectory()` 的返回
+                 * @param {{appended?: boolean, pickedPath?: string}} [options] 补全信息
+                 */
+                function renderDirectoryState(existing, options) {
+                    const opts = options || {};
+
+                    if (existing && existing.error) {
+                        setNotice("warn", existing.error);
+                        return;
+                    }
+                    if (opts.appended) {
+                        setNotice(
+                            "info",
+                            `已自动加上 MeloDock 子目录：程序文件会装进 ${state.dir}，` +
+                                `不会散落在你选的 ${opts.pickedPath || "目录"} 里。`,
+                        );
+                        return;
+                    }
+                    if (!existing) {
+                        setNotice(null);
+                        return;
+                    }
+                    if (existing.hasApp) {
+                        // 升级安装：默认目录已经指向旧版本的安装位置（见 main.js readInstalledInstall），
+                        // 这里把「从哪个版本升到哪个版本」说清楚，用户才敢直接点下一步。
+                        const previousVersion = state.info && state.info.previousVersion;
+                        const nextVersion = state.info && state.info.version;
+                        setNotice(
+                            "info",
+                            previousVersion && nextVersion
+                                ? `检测到已安装 v${previousVersion}，将升级到 v${nextVersion}：程序文件覆盖更新，收藏 / 歌单 / 播放记录不会丢失。`
+                                : "这个位置已有旧版本的 MeloDock，将直接覆盖安装：收藏 / 歌单 / 播放记录不会丢失。",
+                        );
+                        return;
+                    }
+                    if (existing.exists && existing.foreignCount > 0) {
+                        setNotice(
+                            "warn",
+                            `这个文件夹里还有 ${existing.foreignCount} 个其他文件，继续安装不会删除它们，但同名文件会被覆盖。`,
+                        );
+                        return;
+                    }
+                    setNotice(null);
+                }
+
+                /**
+                 * 检查目标磁盘空间够不够，不够时给一条能看懂的警告。
+                 *
+                 * @param {number|null} freeBytes 目标磁盘剩余字节
+                 * @returns {boolean} 空间是否足够
+                 */
+                function checkFreeSpace(freeBytes) {
+                    const info = state.info;
+                    if (!info || typeof freeBytes !== "number" || !Number.isFinite(freeBytes)) {
+                        return true;
+                    }
+                    const required = Number(info.requiredBytes) || 0;
+                    // 留 5% 余量：解压中间态 + 安装完的快捷方式/日志也算占用
+                    if (freeBytes > required * 1.05) {
+                        return true;
+                    }
+                    setNotice(
+                        "warn",
+                        `目标磁盘剩余空间不足：需要约 ${formatMegabytes(required)} MB，` +
+                            `当前只剩 ${formatMegabytes(freeBytes)} MB。请清理空间或换个位置。`,
+                    );
+                    return false;
+                }
+
+                /** 更新进度条 */
+                function setProgress(percent, label, file) {
+                    const value = Math.min(100, Math.max(0, Number(percent) || 0));
+                    ui.progressFill.style.width = `${value}%`;
+                    ui.progressPercent.textContent = `${Math.round(value)}%`;
+                    if (typeof label === "string" && label) {
+                        ui.progressLabel.textContent = label;
+                    }
+                    ui.progressFile.textContent = file || "";
+                    if (ui.progressBar) {
+                        ui.progressBar.setAttribute("aria-valuenow", String(Math.round(value)));
+                    }
+                }
+
+                /** 切换「安装中」的按钮可用状态 */
+                function setBusy(busy) {
+                    state.busy = busy;
+                    ui.browseBtn.disabled = busy;
+                    ui.installBtn.disabled = busy;
+                    ui.cancelBtn.disabled = busy;
+                    ui.finishBtn.disabled = busy;
+                    ui.closeBtn.disabled = busy;
+                    ui.uninstallCancelBtn.disabled = busy;
+                    ui.uninstallConfirmBtn.disabled = busy;
+                }
+
+                /**
+                 * 应用新的安装目录（选完目录后调用）。
+                 *
+                 * @param {string} dir 最终安装目录（已补过 MeloDock 子目录）
+                 * @param {{appended?: boolean, pickedPath?: string}} [options] 补全信息
+                 */
+                async function applyDirectory(dir, options) {
+                    state.dir = dir;
+                    ui.pathInput.value = dir;
+                    try {
+                        const existing = await api.inspectDirectory(dir);
+                        const free = renderHint(existing ? existing.freeBytes : null);
+                        renderDirectoryState(existing, options);
+                        checkFreeSpace(free);
+                    } catch (error) {
+                        setNotice("warn", "无法检查该目录，可能没有访问权限。");
+                        renderHint(null);
+                    }
+                }
+
+                /**
+                 * 把字节数说成人话（卸载页展示两类数据体积）。
+                 * @param {number} bytes 字节数
+                 * @returns {string} 形如「2.62 GB」/「407 MB」
+                 */
+                function formatSize(bytes) {
+                    const megabytes = Number(bytes || 0) / 1048576;
+                    if (megabytes >= 1024) {
+                        return `${(megabytes / 1024).toFixed(2)} GB`;
+                    }
+                    return `${Math.max(1, Math.round(megabytes))} MB`;
+                }
+
+                /** 显示/隐藏卸载页错误条 */
+                function setUninstallError(message) {
+                    if (!message) {
+                        ui.uninstallError.hidden = true;
+                        ui.uninstallError.textContent = "";
+                        return;
+                    }
+                    ui.uninstallError.hidden = false;
+                    ui.uninstallError.textContent = message;
+                }
+
+                /**
+                 * 填充卸载页：两类用户数据各自的大小与路径，并明确下载歌曲不删。
+                 * @param {any} info `getUninstallInfo()` 的返回
+                 */
+                function renderUninstallInfo(info) {
+                    ui.uninstallVersion.textContent = info.version ? `v${info.version}` : "";
+                    ui.accountInfo.textContent = info.accountExists
+                        ? `账号登录态、收藏歌单、播放记录、软件与皮肤设置、音源脚本、插件等，约 ${formatSize(
+                              info.accountBytes,
+                          )}。取消勾选则全部删除。`
+                        : "当前没有检测到账号、收藏与设置数据。";
+                    ui.cacheInfo.textContent = info.cacheExists
+                        ? `缓存目录 ${info.cacheDir}，约 ${formatSize(
+                              info.cacheBytes,
+                          )}。取消勾选则删除缓存文件与索引${
+                              info.cacheOverlapsDownload
+                                  ? "（缓存与下载目录重合，只删缓存文件，绝不碰下载歌曲）"
+                                  : ""
+                          }。`
+                        : "当前没有检测到歌曲缓存。";
+                    ui.downloadNote.hidden = false;
+                    ui.downloadNote.textContent = info.downloadDir
+                        ? `下载的歌曲（${info.downloadDir}）始终保留，不会被删除。`
+                        : "下载的歌曲始终保留，不会被删除。";
+                    ui.uninstallInstallDir.textContent = `安装目录：${info.installDir}`;
+                }
+
+                /** 初始化：安装模式拿版本/默认路径/包体；卸载模式拿数据清单 */
+                async function init() {
+                    const info = await api.getInfo();
+                    state.info = info;
+                    state.mode = info.mode === "uninstall" ? "uninstall" : "install";
+
+                    ui.version.textContent = `v${info.version}`;
+                    if (info.logoUrl) {
+                        ui.logo.src = info.logoUrl;
+                    } else {
+                        ui.logo.classList.add("brand__logo--empty");
+                    }
+
+                    if (state.mode === "uninstall") {
+                        renderUninstallInfo(info);
+                        showPage("uninstall");
+                        return;
+                    }
+
+                    state.dir = info.defaultDir;
+                    ui.pathInput.value = info.defaultDir;
+                    const free = renderHint(info.existing ? info.existing.freeBytes : null);
+                    renderDirectoryState(info.existing, { appended: false });
+                    checkFreeSpace(free);
+                }
+
+                /** 浏览按钮 */
+                async function onBrowse() {
+                    if (state.busy) {
+                        return;
+                    }
+                    setError("");
+                    const result = await api.chooseDirectory(state.dir);
+                    if (!result || !result.ok) {
+                        if (result && result.message) {
+                            setNotice("warn", result.message);
+                        }
+                        return;
+                    }
+                    await applyDirectory(result.path, {
+                        appended: Boolean(result.appended),
+                        pickedPath: result.pickedPath,
+                    });
+                }
+
+                /** 开始安装 */
+                async function onInstall() {
+                    if (state.busy) {
+                        return;
+                    }
+                    setError("");
+                    setBusy(true);
+                    showPage("progress");
+                    setProgress(0, "正在准备…", "");
+
+                    const result = await api.start(state.dir);
+
+                    setBusy(false);
+
+                    if (result && result.ok) {
+                        ui.completeSub.textContent = `MeloDock ${result.version || (state.info && state.info.version) || ""} 已安装到 ${result.dir}`;
+
+                        // 收尾步骤（快捷方式/注册表）失败不阻塞安装，只作为警告提示
+                        const warnings = Array.isArray(result.warnings) ? result.warnings : [];
+                        if (warnings.length > 0) {
+                            ui.completeWarnings.hidden = false;
+                            ui.completeWarnings.textContent = warnings.join(" ");
+                        } else {
+                            ui.completeWarnings.hidden = true;
+                            ui.completeWarnings.textContent = "";
+                        }
+
+                        showPage("complete");
+                        return;
+                    }
+
+                    showPage("path");
+                    setError((result && result.message) || "安装失败，请重试。");
+                }
+
+                /**
+                 * 确认卸载：两个勾选项分别对应两类用户数据。
+                 * 进度页与完成页直接复用安装页，只是文案按卸载模式改写。
+                 */
+                async function onUninstall() {
+                    if (state.busy) {
+                        return;
+                    }
+                    setUninstallError("");
+                    setBusy(true);
+                    showPage("progress");
+                    setProgress(0, "正在准备卸载…", "");
+
+                    const result = await api.runUninstall({
+                        keepAccountData: ui.keepAccountCheck.checked,
+                        keepMediaCache: ui.keepCacheCheck.checked,
+                    });
+
+                    setBusy(false);
+                    if (result && result.ok) {
+                        ui.completeTitle.textContent = "卸载完成";
+                        ui.completeSub.textContent = `MeloDock ${
+                            (state.info && state.info.version) || ""
+                        } 已卸载。${(result.kept || []).join("；")}`;
+                        ui.launchRow.hidden = true;
+                        const warnings = Array.isArray(result.warnings) ? result.warnings : [];
+                        if (warnings.length > 0) {
+                            ui.completeWarnings.hidden = false;
+                            ui.completeWarnings.textContent = warnings.join(" ");
+                        } else {
+                            ui.completeWarnings.hidden = true;
+                            ui.completeWarnings.textContent = "";
+                        }
+                        showPage("complete");
+                        return;
+                    }
+                    showPage("uninstall");
+                    setUninstallError((result && result.message) || "卸载失败，请重试。");
+                }
+
+                /** 完成按钮 */
+                async function onFinish() {
+                    if (state.busy) {
+                        return;
+                    }
+                    setBusy(true);
+                    await api.finish({
+                        launch: state.mode === "install" && ui.launchCheck.checked,
+                    });
+                }
+
+                /** 关闭按钮 */
+                function onClose() {
+                    if (state.busy) {
+                        return;
+                    }
+                    api.close();
+                }
+
+                // 主进程推送的进度
+                if (api && typeof api.onProgress === "function") {
+                    api.onProgress((progress) => {
+                        if (!progress) {
+                            return;
+                        }
+                        if (progress.phase === "error") {
+                            return; // 错误由 start() 的返回值统一处理，避免重复提示
+                        }
+                        setProgress(progress.percent, progress.label, progress.file);
+                    });
+                }
+
+                ui.browseBtn.addEventListener("click", onBrowse);
+                ui.installBtn.addEventListener("click", onInstall);
+                ui.cancelBtn.addEventListener("click", onClose);
+                ui.finishBtn.addEventListener("click", onFinish);
+                ui.closeBtn.addEventListener("click", onClose);
+                ui.uninstallCancelBtn.addEventListener("click", onClose);
+                ui.uninstallConfirmBtn.addEventListener("click", onUninstall);
+
+                // 回车 = 安装（路径页）/ 确认卸载（卸载页），Esc = 关闭
+                document.addEventListener("keydown", (event) => {
+                    if (event.key === "Escape") {
+                        onClose();
+                    } else if (event.key === "Enter" && pages.path.classList.contains("is-active")) {
+                        onInstall();
+                    } else if (
+                        event.key === "Enter" &&
+                        pages.uninstall.classList.contains("is-active")
+                    ) {
+                        onUninstall();
+                    }
+                });
+
+                init().catch((error) => {
+                    const message = `初始化失败：${error && error.message ? error.message : error}`;
+                    if (state.mode === "uninstall") {
+                        showPage("uninstall");
+                        setUninstallError(message);
+                    } else {
+                        showPage("path");
+                        setError(message);
+                    }
+                });
+            })();
+        </script>
+    </body>
+</html>

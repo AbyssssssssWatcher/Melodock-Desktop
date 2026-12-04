@@ -1,0 +1,11 @@
+.search-result--artist-result-container {
+  width: 100%;
+
+  & .result-body {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(5, 1fr);
+    /* 同排卡片等高：卡片内部纵向 flex，封面不会因名字 / 简介行数被挤压 */
+    align-items: stretch;
+  }
+}

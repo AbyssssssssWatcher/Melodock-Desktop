@@ -1,0 +1,234 @@
+/**
+ * 「平台♥️歌曲管理」小窗。
+ *
+ * 容器结构与「清理重复项」小窗一致（`Base` 模板 + `.shadow` + `.backdrop-color`），
+ * 所以半径 / 阴影 / 底色无需自己调 —— 只补这一层的排版与「胶囊开关」样式。
+ *
+ * 高度策略：平台行固定 6 行 + 顶部说明 / 开关，整体不会超过 560px，无需内部滚动。
+ */
+
+.modal--platform-like-manager {
+  width: 480px;
+  max-width: calc(100vw - 64px);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 12px;
+
+  /* 顶部功能说明 */
+  & .platform-like-manager--desc {
+    flex: none;
+    margin: 10px 16px 4px;
+    color: var(--textSecondary);
+    font-size: 12.5px;
+    line-height: 1.6;
+  }
+
+  /* 同步开关行 */
+  & .platform-like-manager--switch-row {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    column-gap: 12px;
+    margin: 6px 16px;
+    padding: 8px 12px;
+    border: 1px solid var(--dividerColor);
+    border-radius: 10px;
+  }
+
+  & .platform-like-manager--switch-label {
+    font-size: 0.95rem;
+    font-weight: 500;
+    color: var(--textPrimary);
+  }
+
+  /* 胶囊开关（纯 CSS，无第三方组件） */
+  & .platform-like-manager--switch {
+    flex: none;
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    height: 28px;
+    padding: 0 10px 0 36px;
+    border: none;
+    border-radius: 14px;
+    background: var(--placeholderColor);
+    color: var(--textSecondary);
+    font-size: 12px;
+    cursor: pointer;
+    transition: background 0.18s ease, color 0.18s ease;
+
+    &[data-on="true"] {
+      background: var(--primaryColor);
+      color: #fff;
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+  }
+
+  & .platform-like-manager--switch-knob {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+    transition: left 0.18s ease;
+
+    [data-on="true"] > & {
+      left: 11px;
+    }
+  }
+
+  & .platform-like-manager--switch-text {
+    white-space: nowrap;
+    line-height: 1;
+  }
+
+  /* 顺序提示 */
+  & .platform-like-manager--hint {
+    flex: none;
+    margin: 4px 16px 6px;
+    color: var(--textSecondary);
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  /* 平台列表 */
+  & .platform-like-manager--body {
+    flex: 1;
+    min-height: 120px;
+    overflow-y: auto;
+    padding: 2px 12px 0;
+    display: flex;
+    flex-direction: column;
+    row-gap: 6px;
+  }
+
+  & .platform-like-manager--empty {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--textSecondary);
+    font-size: 0.95rem;
+    padding: 30px 0;
+  }
+
+  & .platform-like-manager--row {
+    display: flex;
+    align-items: center;
+    column-gap: 10px;
+    min-height: 44px;
+    padding: 4px 8px;
+    border: 1px solid var(--dividerColor);
+    border-radius: 10px;
+
+    &:hover {
+      background: var(--listHoverColor);
+    }
+
+    &[data-checked="true"] {
+      border-color: var(--primaryColor);
+    }
+  }
+
+  /* 拖拽手柄 */
+  & .platform-like-manager--handle {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 28px;
+    color: var(--textSecondary);
+    cursor: grab;
+
+    &:active {
+      cursor: grabbing;
+    }
+  }
+
+  & .platform-like-manager--checkbox {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    cursor: pointer;
+
+    &:disabled {
+      cursor: not-allowed;
+      opacity: 0.5;
+    }
+  }
+
+  & .platform-like-manager--icon {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+  }
+
+  & .platform-like-manager--md-logo {
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    object-fit: contain;
+  }
+
+  & .platform-like-manager--name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.95rem;
+    color: var(--textPrimary);
+  }
+
+  /* MD 的「本地 / 目标」小徽标 */
+  & .platform-like-manager--badge {
+    flex: none;
+    padding: 1px 8px;
+    border-radius: 8px;
+    background: var(--placeholderColor);
+    color: var(--textSecondary);
+    font-size: 11px;
+    line-height: 1.6;
+  }
+
+  /* 底部同步按钮 */
+  & .platform-like-manager--footer {
+    flex: none;
+    display: flex;
+    justify-content: flex-end;
+    padding: 10px 16px 2px;
+  }
+
+  & .platform-like-manager--sync {
+    min-width: 96px;
+    padding: 8px 22px;
+    border: none;
+    border-radius: 10px;
+    background: var(--primaryColor);
+    color: #fff;
+    font-size: 0.95rem;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+      filter: brightness(1.06);
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+  }
+}

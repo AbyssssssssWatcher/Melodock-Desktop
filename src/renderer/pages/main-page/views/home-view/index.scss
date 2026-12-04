@@ -1,0 +1,395 @@
+/**
+ * 首页（对齐 QQ音乐）
+ *
+ * 全白底：主题色只出现在播放按钮、选中态上，不做大面积铺色。
+ */
+.home-view-container {
+    width: 100%;
+    height: 100%;
+    box-sizing: border-box;
+    /* 顶部留白（含顶栏高度）由 main-page/index.scss 统一补，这里只管自己的间距 */
+    /*
+     * 底部 68px = 原 32px + 约一行区块标题的高度（1.05rem 字 + 12px 下间距 ≈ 36px）。
+     * 理由：播放栏用 backdrop-filter 羽化上沿，滚到底时最后一行文字会被糊掉；
+     * 多留一行让内容在羽化带之上停住。全局 .body-container > * 只设 padding-top，
+     * 不会与这里叠加。
+     */
+    padding: 24px 26px 68px;
+    overflow-y: auto;
+    background: var(--contentBg);
+
+    /**
+     * 滚动条贴住窗口右缘。
+     *
+     * 全局规则给滑块留了 2px 透明描边（视觉上内缩），这里在本页去掉描边、
+     * 只保留左侧圆角，滑块就真正贴在 UI 最右侧；其它滚动容器不受影响。
+     */
+    &::-webkit-scrollbar-thumb,
+    &:hover::-webkit-scrollbar-thumb {
+        border: 0;
+        border-radius: 999px 0 0 999px;
+        background-clip: border-box;
+    }
+
+    &::-webkit-scrollbar-thumb:hover,
+    &::-webkit-scrollbar-thumb:active {
+        border: 0;
+        border-radius: 999px 0 0 999px;
+        background-clip: border-box;
+    }
+}
+
+/* 顶部问候 */
+.home-view--header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 22px;
+
+    & h1 {
+        margin: 0 0 6px;
+        font-size: 1.45rem;
+        font-weight: 700;
+        color: var(--textColor);
+    }
+}
+
+.home-view--subtitle {
+    margin: 0;
+    font-size: 13px;
+    color: var(--textSecondary);
+}
+
+.home-view--refresh {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 14px;
+    /**
+     * 固定最小宽度：文案会在「刷新」/「刷新中…」/「刷新 (58s)」之间变，
+     * 不锁宽度的话倒计时每秒都在把按钮左右拉一下，看起来像在抖。
+     */
+    min-width: 96px;
+    border-radius: 999px;
+    border: 1px solid var(--dividerColor);
+    background: transparent;
+    color: var(--textColor);
+    font-size: 12px;
+    cursor: pointer;
+    flex-shrink: 0;
+    /* 等宽数字：倒计时 58s → 9s 时宽度不变 */
+    font-variant-numeric: tabular-nums;
+
+    &:hover:not(:disabled) {
+        background: var(--cardHover);
+    }
+
+    &:disabled {
+        opacity: 0.5;
+        cursor: default;
+    }
+}
+
+/* 错误条 */
+.home-view--error {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px;
+    margin-bottom: 18px;
+    border-radius: 10px;
+    background: rgba(255, 77, 79, 0.08);
+    color: var(--dangerColor);
+    font-size: 12px;
+
+    & button {
+        border: none;
+        background: transparent;
+        color: inherit;
+        font-weight: 600;
+        cursor: pointer;
+        text-decoration: underline;
+    }
+}
+
+/* 四张大卡片 */
+/**
+ * 顶部入口卡片行。
+ *
+ * 五张卡一行：Folia / 刷歌 / 每日推荐 / 热歌速递 / 新歌推荐。
+ * 一屏正好放 4 张、第 5 张露出小半张，提示「还能往右滑」；
+ * 鼠标停在这一行上时滚轮横向滚动（逻辑见 home-view/index.tsx 的 wheel 监听）。
+ *
+ * 为什么不直接 `repeat(5, 1fr)`：窗口最窄 1050px，5 张 3:2 卡每张只剩 ~180px，
+ * 底部的两行标签会挤成豆腐块。横向滚动保留了每张卡的可读宽度。
+ */
+.home-view--heroes {
+    display: flex;
+    gap: 16px;
+    /* 悬停位移 / 阴影需要一点余量，否则会被横向滚动容器裁掉 */
+    padding: 6px 4px 14px;
+    margin: -6px -4px 20px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+
+    /* 横向滚动条不显示：这一行是「滚轮滑」而不是「拖滚动条」 */
+    &::-webkit-scrollbar {
+        display: none;
+    }
+}
+
+.hero-card {
+    /**
+     * 4.28 而不是 4：分母放大一点点，第 5 张就露出约 1/4，
+     * 用户一眼能看出这里还能滑。改成 4 的话五张卡刚好各占 1/4 宽度以外的
+     * 部分完全藏起来，看起来就像只有四张。
+     */
+    flex: 0 0 calc((100% - 4 * 16px) / 4.28);
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.hero-card--body {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 3 / 2;
+    border: none;
+    padding: 0;
+    border-radius: 12px;
+    overflow: hidden;
+    cursor: pointer;
+    background: var(--cardHover);
+    transition:
+        transform 160ms ease,
+        box-shadow 160ms ease;
+
+    &:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 10px 24px rgba(0, 0, 0, 0.14);
+    }
+}
+
+.hero-card--bg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+/**
+ * 刷歌卡：默认用静态渐变底 + 图标（没有「一组歌」可当封面）。
+ *
+ * 有预生成队列时（`data-has-cover="true"`）第一首的封面会盖在上面，
+ * 这时底色不再需要那个渐变 —— 换成主题的 `--cardHover` 兜底：
+ * 图片加载中 / 加载失败的瞬间看到的是主题色块，而不是一块突兀的紫色。
+ */
+.hero-card--brush {
+    position: relative;
+    /*
+     * 没有队列封面时的兜底：**主题渐变**（用户 2026-12-01 口径，不要写死紫色）。
+     * 上层压一层半透明黑，保证任何主题色下白字都读得清。
+     */
+    background:
+        linear-gradient(135deg, rgba(0, 0, 0, 0.18), rgba(0, 0, 0, 0.42)),
+        linear-gradient(135deg, var(--primaryColor) 0%, var(--brandColor, var(--primaryColor)) 100%);
+
+    &[data-has-cover="true"] {
+        background: var(--cardHover);
+    }
+}
+
+.hero-card--brush-icon {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: rgba(255, 255, 255, 0.92);
+    pointer-events: none;
+
+    & svg {
+        width: 44px;
+        height: 44px;
+    }
+}
+
+/**
+ * 有封面时图标要压在**任意**亮度之上：白色 sparkles 落在白底封面上会看不见。
+ *
+ * 只加投影、不改颜色 —— 深色图标在暗封面上同样会消失，
+ * 白 + 深投影是唯一在两端都成立的做法。
+ * 默认（渐变底）不加，保持原有观感。
+ */
+.hero-card--brush[data-has-cover="true"] .hero-card--brush-icon svg {
+    filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.45));
+}
+
+/**
+ * 有封面时刷歌卡的 scrim 略重一档。
+ *
+ * 另外三张卡的文字都压在封面底部、下面还有一层 `.hero-card--label` 的渐变托底；
+ * 刷歌卡中央还有一个大图标，对比度要求更高。只调这一张，其它三张卡的观感不动。
+ */
+.hero-card--brush[data-has-cover="true"] .hero-card--scrim {
+    background: linear-gradient(
+        180deg,
+        rgba(0, 0, 0, 0.1) 0%,
+        rgba(0, 0, 0, 0.24) 45%,
+        rgba(0, 0, 0, 0.62) 100%
+    );
+}
+
+/**
+ * Folia 卡：品牌渐变底 + 中央字形标记（没有播放中的歌时也能认出来）。
+ *
+ * 有封面时（`data-has-cover="true"`）换成当前歌曲封面，
+ * 与刷歌卡同一套处理：底色退回主题色块、scrim 加重。
+ */
+.hero-card--folia {
+    position: relative;
+    background:
+        radial-gradient(120% 120% at 14% 0%, rgba(106, 92, 255, 0.95) 0%, transparent 62%),
+        radial-gradient(120% 130% at 92% 18%, rgba(255, 95, 143, 0.78) 0%, transparent 64%),
+        linear-gradient(145deg, #241f3f 0%, #12101f 100%);
+
+    &[data-has-cover="true"] {
+        background: var(--cardHover);
+    }
+}
+
+/** 右下角圆形按钮改为品牌渐变（默认的绿色是播放按钮的品牌色，和 Folia 不搭） */
+.hero-card--folia .hero-card--play {
+    background: linear-gradient(135deg, #6a5cff, #b14bff 48%, #ff5f8f);
+}
+
+/** 中央的 F 字形标记：与刷歌卡的 sparkles 同位，纯排版（不加载图标） */
+.hero-card--folia-mark {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 54px;
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.03em;
+    color: rgba(255, 255, 255, 0.94);
+    text-shadow: 0 4px 18px rgba(0, 0, 0, 0.34);
+    pointer-events: none;
+}
+
+/** 有封面时加重 scrim：白字压在任意亮度的封面上都能读（同刷歌卡） */
+.hero-card--folia[data-has-cover="true"] .hero-card--scrim {
+    background: linear-gradient(
+        180deg,
+        rgba(0, 0, 0, 0.1) 0%,
+        rgba(0, 0, 0, 0.24) 45%,
+        rgba(0, 0, 0, 0.62) 100%
+    );
+}
+
+/**
+ * 加载占位：卡片自己灰一下，**不要让整页进入 loading**。
+ * 三张卡数据各自独立回来，先到的先显示封面。
+ */
+.hero-card--body[data-loading="true"] {
+    background: linear-gradient(
+        100deg,
+        var(--cardHover) 28%,
+        var(--placeholderColor) 50%,
+        var(--cardHover) 72%
+    );
+    background-size: 220% 100%;
+    animation: home-view-shimmer 1.4s ease-in-out infinite;
+
+    &:hover {
+        transform: none;
+        box-shadow: none;
+    }
+}
+
+@keyframes home-view-shimmer {
+    from {
+        background-position: 120% 0;
+    }
+
+    to {
+        background-position: -20% 0;
+    }
+}
+
+/* 底部渐变，让白色文字在任何封面上都能读 */
+.hero-card--scrim {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        180deg,
+        rgba(0, 0, 0, 0.05) 0%,
+        rgba(0, 0, 0, 0.12) 45%,
+        rgba(0, 0, 0, 0.55) 100%
+    );
+}
+
+.hero-card--label {
+    position: absolute;
+    left: 12px;
+    right: 56px;
+    bottom: 12px;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.35;
+    color: #fff;
+    text-align: left;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.hero-card--play {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--brandColor, #1ed760);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
+
+    & svg {
+        width: 14px;
+        height: 14px;
+        color: #fff;
+        margin-left: 2px;
+    }
+}
+
+.hero-card--title {
+    margin-top: 8px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--textColor);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.hero-card--desc {
+    margin-top: 2px;
+    font-size: 11px;
+    color: var(--textTertiary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}

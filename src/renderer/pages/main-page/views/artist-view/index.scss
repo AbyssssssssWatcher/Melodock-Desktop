@@ -1,0 +1,78 @@
+/**
+ * 歌手页容器。
+ *
+ * 这里只放**页面级**的东西：
+ * 1. 主题变量的本地派生值（`--artist-secondary-text` / `--artist-photo-shadow`），
+ *    让标题区与空态共用同一档次级文字色；
+ * 2. 内容区与页签条之间的呼吸；
+ * 3. 列表底部那句注解的排版。
+ *
+ * 空态 / 加载态 / 页签 / 专辑网格 / 按钮行都在各自组件的 scss 里，
+ * 这里不再重复定义 —— 一页五处空态各写一份样式是改造前的老问题。
+ *
+ * 列表本身也没有样式：全部交给 `MusicList`（与搜索页、歌单页同一套表格），
+ * 这样列宽、悬停、右键菜单、多选行为天然一致，不需要在这里复制一份。
+ */
+.artist-view--container {
+    --artist-secondary-text: var(--textSecondary);
+    --artist-photo-shadow: 0 6px 22px rgba(0, 0, 0, 0.14);
+}
+
+/**
+ * 页签条下方的第一个内容块，与页签条之间留一点呼吸。
+ *
+ * 只作用于 `MusicList` 与网格：空态自带 `margin-top`，不需要再加一遍。
+ */
+.artist-view--container .music-list-container {
+    margin-top: 18px;
+}
+
+/**
+ * 列表底部说明行（「QQ 音乐仅开放该歌手热门前 30 首」）。
+ *
+ * 它是**注解**，不是 loading 也不是按钮：左对齐、小字、次级色、
+ * 与列表之间留一点距离，读起来是「列表的脚注」而不是「还能点的东西」。
+ */
+.artist-view--availability-hint {
+    margin: 10px 0 0;
+    font-size: 12px;
+    line-height: 1.7;
+    color: var(--artist-secondary-text);
+    opacity: 0.85;
+}
+
+/* ── 加载态（首屏 / 分区首次加载） ─────────────────── */
+.artist-view--loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 220px;
+    margin-top: 18px;
+}
+
+/**
+ * 空态里的按钮组（「重试」+「返回上一页」并列）。
+ *
+ * `Placeholder` 的 `action` 是一个插槽，两个按钮需要一个横向容器，
+ * 否则会各自占一行、竖向堆叠。
+ */
+.artist-view--placeholder-actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+}
+
+/* ── 深色主题补偿 ───────────────────────────────────── */
+
+/**
+ * 主题由 `core/theme` 写到 `html[data-theme]` 上（见 `renderer/app.scss` 的同一套选择器）。
+ *
+ * - `--textSecondary` 在深色下仍是 `#808080`（没有跟随主题改写），压在深色底上偏暗，
+ *   所以这里换一档更亮的次级文字；
+ * - 写真阴影在深色下要加重，否则 200×200 的白底照片会「糊」进背景里。
+ */
+html[data-theme="dark"] .artist-view--container {
+    --artist-secondary-text: rgba(255, 255, 255, 0.62);
+    --artist-photo-shadow: 0 6px 22px rgba(0, 0, 0, 0.55);
+}

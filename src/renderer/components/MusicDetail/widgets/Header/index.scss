@@ -1,0 +1,130 @@
+.music-detail--header-container {
+  width: 100%;
+  height: var(--appHeaderHeight);
+  flex-shrink: 0;
+  /* 顶栏自己不做拖动区域：drag 会让 Electron 接管鼠标，
+     导致按钮的 hover 和点击都不稳定（闪、点不中、不变色）。
+     拖动改由下面的 .music-detail--drag-strip 专门负责。 */
+  -webkit-app-region: no-drag;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+
+  & .hide-music-detail {
+    left: 24px;
+    $size: 32px;
+    top: 16px;
+    width: $size;
+    height: $size;
+    -webkit-app-region: no-drag;
+    cursor: pointer;
+    /* 纯白 + 轻微投影：背景是彩色封面时也能看清 */
+    color: #fff;
+    filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.55));
+    transition: color 140ms ease;
+
+    & svg {
+      width: $size;
+      height: $size;
+    }
+
+    &:hover {
+      color: var(--detailPrimary, #fff);
+    }
+  }
+
+  & .music-detail--header-right {
+    /* 只包住按钮本身，剩下的空间留给顶栏拖动窗口 */
+    width: auto;
+    margin-left: auto;
+    height: 100%;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding-right: 16px;
+    gap: 4px;
+    /* 整块按钮区都不参与窗口拖动：
+       之前只有按钮自己 no-drag，鼠标在按钮间隙会落进拖动区，
+       指针在「手」和「箭头」之间反复闪，点击也时灵时不灵 */
+    -webkit-app-region: no-drag;
+
+    & .header-button {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 26px;
+      /* 纯白 + 投影：背景彩色时也能看清 */
+      opacity: 1;
+      color: #ffffff;
+      filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.55));
+      cursor: pointer;
+      -webkit-app-region: no-drag;
+
+      &:hover {
+        opacity: 1;
+      }
+
+      & svg {
+        width: 20px;
+        height: 20px;
+      }
+    }
+  }
+}
+
+/**
+ * 按钮 hover 只改颜色，不加底框。
+ *
+ * 之前 hover 时给 background 上色，会触发元素重绘，
+ * 配合 -webkit-app-region 的命中测试，底框会高频闪，
+ * 点击也因此时灵时不灵。只改 color 不改变盒子，就不闪了。
+ */
+.music-detail--header-right .header-button--fullscreen {
+    margin-right: 6px;
+}
+
+/**
+ * 按钮与底部播放控件保持完全一致的行为：
+ * 常态白色，悬停染成当前封面主色，不加任何底框。
+ *
+ * 用 !important 压过上面容器那条 color 规则——层级算下来
+ * 二者很接近，容易出现「hover 不生效」的假象。
+ */
+.music-detail--header-right .header-button {
+    transition: color 140ms ease;
+    pointer-events: auto;
+    color: #ffffff;
+
+    & svg {
+        pointer-events: none;
+        /* 强制让图标跟着字色走，不管 svg 内部写了什么 */
+        color: inherit;
+        stroke: currentColor;
+    }
+
+    &:hover {
+        color: var(--detailPrimary, #ffffff) !important;
+    }
+}
+
+
+/**
+ * 透明拖拽带
+ *
+ * 贴在顶栏最上方一条窄带，专门用于拖动窗口。
+ * 它不覆盖任何按钮，所以不会和按钮抢事件；
+ * 想拖窗口时拖这一条，想点按钮时按钮完全不受影响。
+ */
+.music-detail--drag-strip {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 18px;
+    -webkit-app-region: drag;
+    z-index: 1;
+    /* 完全透明，只是用来接拖动 */
+    background: transparent;
+}

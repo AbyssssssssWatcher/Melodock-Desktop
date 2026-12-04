@@ -1,0 +1,28 @@
+.header-navigator {
+    height: 40px;
+    -webkit-app-region: none;
+    display: flex;
+    align-items: center;
+
+    & .navigator-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 22px;
+      cursor: pointer;
+      /* 原来是 --headerTextColor（白色），浅色顶栏上等于隐形 */
+      color: var(--textColor);
+      opacity: 0.85;
+      border: none;
+
+      &[data-disabled="true"] {
+          opacity: 0.3;
+          cursor: default;
+      }
+      & svg {
+        width: 14px;
+        height: 14px;
+      }
+    }
+  }

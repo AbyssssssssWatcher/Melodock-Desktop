@@ -1,0 +1,11 @@
+{
+    "name": "mf-probe-deps",
+    "private": true,
+    "version": "1.0.0",
+    "description": "tools/probe-qq-login.mjs 的一次性解码依赖（jsqr 解二维码 / pngjs 解 PNG），不参与应用构建",
+    "dependencies": {
+        "jsqr": "^1.4.0",
+        "mqtt": "^5.16.1",
+        "pngjs": "^7.0.0"
+    }
+}

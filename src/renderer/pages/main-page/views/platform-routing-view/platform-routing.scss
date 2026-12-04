@@ -1,0 +1,673 @@
+/**
+ * 平台路由二级页 / 平台三级页样式（P6b → W1 双栏）。
+ *
+ * 与 P5（音源管理一级页）、P6a（音源详情二级页）共用同一套主题变量：
+ * 圆角卡片、`--dividerColor` 边框、`--wujie-surfaceElevated` 卡片底、
+ * `--primaryColor` 强调色、`--dangerColor` 危险色。
+ *
+ * 二级页（W1）是「左平台列 + 右源面板」双栏：外层容器**不滚动**，两个列各自
+ * `overflow-y: auto`；窄屏（≤960px）回退成上下堆叠，外层页面恢复滚动。
+ * 三级页仍是普通 `.page-container`（页面自身滚动），主体全宽复用同一个源面板。
+ *
+ * 本文件同时被 `index.tsx` / `platform-source-panel.tsx` / `platform-detail.tsx`
+ * 引入，保证三处的卡片 / 指标 / 开关视觉完全一致。
+ */
+.platform-routing-container.page-container {
+    padding-left: 32px;
+    padding-right: 32px;
+    /* 双栏布局：容器自己不再滚动，滚动交给左右两列 */
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    padding-bottom: 0;
+}
+
+/* 三级页只有一列内容，沿用普通页面滚动（覆盖上面的双栏规则） */
+.platform-detail-container.page-container {
+    display: block;
+    height: auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding-bottom: calc(var(--appMusicBarHeight, 110px) + 12px);
+}
+
+/* ===== 返回 ===== */
+.platform-routing--back {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin: 0 0 14px;
+    padding: 4px 10px;
+    border: 1px solid var(--dividerColor);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--wujie-secondaryText, rgba(60, 60, 67, 0.6));
+    font-size: 13px;
+    cursor: pointer;
+    transition:
+        background-color 140ms ease,
+        color 140ms ease,
+        border-color 140ms ease;
+
+    &:hover {
+        background: var(--listHoverColor);
+        color: var(--textColor);
+        border-color: var(--primaryColor);
+    }
+}
+
+/* ===== 页头 ===== */
+.platform-routing--header {
+    margin-bottom: 16px;
+}
+
+/* 二级页的页头：左侧标题说明 + 右侧平台级排序模式（三级页仍是竖排单列） */
+.platform-routing--header.is-split {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.platform-routing--header-main {
+    flex: 1 1 420px;
+    min-width: 0;
+}
+
+/* 页头右侧：平台级排序模式（W1 占位，W2 换成单一状态 chip） */
+.platform-routing--header-aside {
+    flex: 0 1 360px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.platform-routing--aside-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.platform-routing--aside-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--wujie-secondaryText, rgba(60, 60, 67, 0.6));
+}
+
+.platform-routing--eyebrow {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 12px;
+    letter-spacing: 0.04em;
+    color: var(--wujie-tertiaryText, rgba(60, 60, 67, 0.3));
+}
+
+.platform-routing--title-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+
+    & h1 {
+        margin: 0;
+        color: var(--textColor);
+    }
+}
+
+.platform-routing--desc {
+    margin: 8px 0 0;
+    max-width: 68em;
+    font-size: 12.5px;
+    line-height: 1.65;
+    color: var(--wujie-secondaryText, rgba(60, 60, 67, 0.6));
+}
+
+.platform-routing--error {
+    margin-bottom: 14px;
+    padding: 12px 16px;
+    border-radius: 10px;
+    background: rgba(215, 51, 55, 0.1);
+    color: var(--dangerColor, #d73337);
+    font-size: 13px;
+}
+
+.platform-routing--warn {
+    margin-bottom: 14px;
+    font-size: 12px;
+    color: var(--dangerColor, #d73337);
+}
+
+/* ===== 双栏（W1：左平台列 + 右源面板） ===== */
+.platform-routing--split {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(248px, 304px) minmax(0, 1fr);
+    gap: 18px;
+}
+
+.platform-routing--platform-column {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 2px 6px calc(var(--appMusicBarHeight, 110px) + 12px) 2px;
+}
+
+.platform-routing--detail-pane {
+    min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 2px 4px calc(var(--appMusicBarHeight, 110px) + 12px) 2px;
+}
+
+/**
+ * 左列平台卡（W3 放大）：
+ * - 手柄 + 图标 + 名称 + 源数量 + 3 项运行统计 + 徽章 + 开关；
+ * - 比 V2 的紧凑卡更高/更宽松（padding 16/18、名称 15px、图标 24），
+ *   让「请求次数 / 成功率 / 平均延迟」有稳定的阅读区；
+ * - 仍只承担「选择平台」，但顺带展示 best-source 统计。
+ */
+.platform-routing--card.platform-routing--platform-card {
+    position: relative;
+    flex: 0 0 auto;
+    padding: 16px 18px;
+    border-radius: 16px;
+
+    & .platform-routing--card-head {
+        gap: 12px;
+    }
+
+    & .platform-routing--card-name {
+        font-size: 15px;
+    }
+
+    & .platform-routing--card-sub {
+        font-size: 12px;
+    }
+
+    /* 放大后手柄也跟着长一点，避免相对卡片显得过小 */
+    & .platform-routing--handle-inner {
+        height: 30px;
+    }
+}
+
+/* 选中态：左侧 primary 竖条 + 浅底（这是「看右侧哪一家」的唯一视觉信号） */
+.platform-routing--platform-card.is-selected {
+    border-color: var(--primaryColor);
+    background: color-mix(
+        in srgb,
+        var(--primaryColor) 8%,
+        var(--wujie-surfaceElevated, rgba(255, 255, 255, 0.5))
+    );
+
+    &::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        top: 10px;
+        bottom: 10px;
+        width: 3px;
+        border-radius: 0 999px 999px 0;
+        background: var(--primaryColor);
+    }
+}
+
+/* ===== 源面板（二级页右列 / 三级页全宽） ===== */
+.platform-routing--panel {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+}
+
+.platform-routing--panel-head {
+    box-sizing: border-box;
+    padding: 14px 16px;
+    border: 1px solid var(--dividerColor);
+    border-radius: 16px;
+    background: var(--wujie-surfaceElevated, rgba(255, 255, 255, 0.5));
+}
+
+.platform-routing--panel-head-top {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.platform-routing--panel-title {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--textColor);
+}
+
+.platform-routing--panel-desc {
+    margin: 8px 0 0;
+    font-size: 12.5px;
+    line-height: 1.65;
+    color: var(--wujie-secondaryText, rgba(60, 60, 67, 0.6));
+}
+
+/* ===== 卡片网格 ===== */
+.platform-routing--cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    gap: 14px;
+    margin-bottom: 16px;
+
+    /* 三级页：一行一个脚本卡片，便于横向对比指标 */
+    &.is-list {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.platform-routing--card {
+    box-sizing: border-box;
+    min-width: 0;
+    padding: 14px 16px;
+    border: 1px solid var(--dividerColor);
+    border-radius: 16px;
+    background: var(--wujie-surfaceElevated, rgba(255, 255, 255, 0.5));
+    cursor: pointer;
+    transition:
+        border-color 140ms ease,
+        background-color 140ms ease,
+        opacity 140ms ease;
+
+    &:hover {
+        border-color: var(--primaryColor);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--primaryColor);
+        outline-offset: 2px;
+    }
+
+    /* 关闭的平台 / 源：仍可点击（重新打开），但视觉上明显弱化 */
+    &[data-enabled="false"] {
+        opacity: 0.66;
+    }
+}
+
+/* 三级页的卡片不需要「整块可点」的指针（没有下钻） */
+.platform-routing--source-card {
+    cursor: default;
+
+    &:hover {
+        border-color: var(--dividerColor);
+    }
+}
+
+.platform-routing--card-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.platform-routing--card-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.platform-routing--card-name {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--textColor);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.platform-routing--card-sub {
+    font-size: 11.5px;
+    line-height: 1.3;
+    color: var(--wujie-secondaryText, rgba(60, 60, 67, 0.6));
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.platform-routing--badge {
+    flex: 0 0 auto;
+    padding: 4px 7px;
+    border-radius: 6px;
+    font-size: 11px;
+    line-height: 1;
+    background: var(--wujie-fill-1, rgba(120, 120, 128, 0.24));
+    color: var(--wujie-secondaryText, rgba(60, 60, 67, 0.6));
+
+    &.danger {
+        background: rgba(215, 51, 55, 0.14);
+        color: var(--dangerColor, #d73337);
+    }
+}
+
+/* ===== 拖拽手柄 ===== */
+.platform-routing--handle {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    align-self: stretch;
+    color: var(--wujie-tertiaryText, rgba(60, 60, 67, 0.3));
+}
+
+.platform-routing--handle-inner {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 26px;
+    border-radius: 6px;
+    cursor: grab;
+    transition:
+        background-color 120ms ease,
+        color 120ms ease;
+
+    &:hover {
+        background: var(--listHoverColor);
+        color: var(--textColor);
+    }
+
+    &:active {
+        cursor: grabbing;
+    }
+}
+
+/* ===== 指标（请求次数 / 成功率 / 平均延迟 三项） ===== */
+.platform-routing--metrics {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--dividerColor);
+}
+
+/**
+ * 平台卡内的紧凑指标变体：
+ * 卡片宽 ~248–304px，3 列空间有限 —— 标签降一档字号、间距收紧，
+ * 标签允许折行（不裁字），数值仍用 tabular-nums 保证列对齐。
+ */
+.platform-routing--metrics.is-compact {
+    gap: 8px;
+    margin-top: 10px;
+    padding-top: 10px;
+
+    & .platform-routing--metric-label {
+        font-size: 10.5px;
+        line-height: 1.3;
+        white-space: normal;
+    }
+
+    & .platform-routing--metric-value {
+        font-size: 12.5px;
+    }
+
+    & .platform-routing--metric-value.is-insufficient {
+        font-size: 11px;
+    }
+}
+
+.platform-routing--metric {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.platform-routing--metric-label {
+    font-size: 11px;
+    color: var(--wujie-tertiaryText, rgba(60, 60, 67, 0.3));
+}
+
+.platform-routing--metric-value {
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    color: var(--textColor);
+
+    &.is-insufficient {
+        color: var(--wujie-tertiaryText, rgba(60, 60, 67, 0.3));
+        font-size: 12px;
+    }
+}
+
+/* ===== 胶囊开关（与 P5 / P6a 同一视觉；本页不依赖其它 scss 是否已加载） ===== */
+.platform-routing-switch {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    width: 38px;
+    height: 22px;
+    flex-shrink: 0;
+    cursor: pointer;
+
+    & input {
+        position: absolute;
+        opacity: 0;
+        width: 0;
+        height: 0;
+    }
+
+    & input:disabled + .platform-routing-switch--slider {
+        opacity: 0.6;
+        cursor: default;
+    }
+}
+
+.platform-routing-switch--slider {
+    position: absolute;
+    inset: 0;
+    border-radius: 999px;
+    background: var(--listActiveColor);
+    transition: background-color 160ms ease;
+
+    &::before {
+        content: "";
+        position: absolute;
+        width: 16px;
+        height: 16px;
+        left: 3px;
+        top: 3px;
+        border-radius: 50%;
+        background: #fff;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+        transition: transform 160ms ease;
+    }
+}
+
+.platform-routing-switch input:checked + .platform-routing-switch--slider {
+    background: var(--primaryColor);
+
+    &::before {
+        transform: translateX(16px);
+    }
+}
+
+/* ===== 排序区 ===== */
+.platform-routing--sort {
+    box-sizing: border-box;
+    margin-bottom: 16px;
+    padding: 14px 16px;
+    border: 1px solid var(--dividerColor);
+    border-radius: 16px;
+    background: var(--wujie-surfaceElevated, rgba(255, 255, 255, 0.5));
+
+    /* 面板内：间距交给 `.platform-routing--panel` 的 gap */
+    &.is-panel {
+        margin-bottom: 0;
+    }
+}
+
+.platform-routing--sort-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.platform-routing--section-title {
+    margin: 0 0 8px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--textColor);
+}
+
+.platform-routing--saving {
+    flex: 0 0 auto;
+    font-size: 11.5px;
+    color: var(--wujie-tertiaryText, rgba(60, 60, 67, 0.3));
+}
+
+.platform-routing--note {
+    margin: 0 0 10px;
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--wujie-secondaryText, rgba(60, 60, 67, 0.6));
+}
+
+.platform-routing--mode-btns {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.platform-routing--mode-btn {
+    height: 32px;
+    padding: 0 14px;
+    border-radius: 10px;
+    border: 1px solid var(--dividerColor);
+    background: transparent;
+    color: var(--textColor);
+    font-size: 12.5px;
+    cursor: pointer;
+    transition:
+        background-color 120ms ease,
+        border-color 120ms ease,
+        opacity 120ms ease;
+
+    &:hover:not(:disabled) {
+        background: var(--listHoverColor);
+    }
+
+    &:disabled {
+        opacity: 0.5;
+        cursor: default;
+    }
+
+    &.is-active {
+        border-color: var(--primaryColor);
+        box-shadow: inset 0 0 0 1px var(--primaryColor);
+        color: var(--primaryColor);
+    }
+
+    /* 手动状态：明确提示「当前是手动顺序」，点击即恢复自动 */
+    &.is-manual {
+        border-style: dashed;
+    }
+}
+
+.platform-routing--sources-title {
+    margin-top: 2px;
+}
+
+/* ===== 空态 ===== */
+.platform-routing--empty {
+    padding: 56px 24px;
+    text-align: center;
+    border: 1px dashed var(--dividerColor);
+    border-radius: 16px;
+    color: var(--wujie-tertiaryText, rgba(60, 60, 67, 0.3));
+
+    & p {
+        margin: 0 0 10px;
+    }
+}
+
+/* 窄窗口：卡片一列，指标仍是 3 列（只收紧间距与字号，避免标签溢出） */
+@media (max-width: 860px) {
+    .platform-routing--cards {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .platform-routing--metrics {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+    }
+
+    .platform-routing--metric-label {
+        font-size: 10px;
+    }
+
+    .platform-routing--metric-value {
+        font-size: 12px;
+    }
+
+    .platform-routing--metrics.is-compact {
+        gap: 6px;
+
+        & .platform-routing--metric-label {
+            font-size: 10px;
+        }
+    }
+}
+
+/**
+ * 窄屏（≤960px）：双栏回退单列 —— 平台列变成横向滚动的一条，详情面板全宽；
+ * 外层容器恢复页面滚动，避免窄屏里「两列各自滚 + 页面也滚」的嵌套滚动。
+ */
+@media (max-width: 960px) {
+    .platform-routing-container.page-container {
+        display: block;
+        height: auto;
+        overflow-y: auto;
+        padding-bottom: calc(var(--appMusicBarHeight, 110px) + 12px);
+    }
+
+    .platform-routing--header.is-split {
+        flex-direction: column;
+        gap: 12px;
+    }
+
+    .platform-routing--header-aside {
+        flex: 1 1 auto;
+        width: 100%;
+    }
+
+    .platform-routing--split {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 14px;
+    }
+
+    .platform-routing--platform-column {
+        flex-direction: row;
+        overflow-x: auto;
+        overflow-y: hidden;
+        gap: 10px;
+        padding: 2px 2px 12px;
+    }
+
+    .platform-routing--platform-card {
+        flex: 0 0 auto;
+        /* 横向滚动条里也保持放大后的卡片宽度，3 项指标不至于挤成一行半 */
+        width: 264px;
+    }
+
+    .platform-routing--detail-pane {
+        overflow-y: visible;
+        padding: 0;
+    }
+}

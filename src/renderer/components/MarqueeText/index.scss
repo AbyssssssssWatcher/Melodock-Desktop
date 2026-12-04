@@ -1,0 +1,71 @@
+/**
+ * @file components/MarqueeText/index.scss
+ * @description 跑马灯：容器裁掉溢出，内容用 `translateX` 无限左移。
+ *
+ * 动画参数（`--marquee-distance` / `--marquee-duration`）由组件按实测宽度写入，
+ * 这里只保留兜底值，避免测量完成前出现 0px 的空转。
+ */
+
+.marquee-text {
+  /**
+   * 文本区默认占满剩余空间，并允许**收缩到比内容更窄**。
+   *
+   * `min-width: 0` 是必需的：flex/grid 项默认 `min-width: auto`，长歌名会把整个
+   * 文本区撑到自然宽度，右侧的收藏 / 评论按钮就被挤出可视区了。
+   */
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  /* 超出部分直接裁掉（不要省略号：这一行的东西会滚出来） */
+  overflow: hidden;
+  white-space: nowrap;
+
+  &__inner {
+    display: flex;
+    align-items: center;
+    gap: var(--marquee-gap, 40px);
+    /* 宽度由文字撑开，不随容器收缩 */
+    width: max-content;
+    white-space: nowrap;
+    will-change: transform;
+  }
+
+  &__copy {
+    display: inline-flex;
+    align-items: center;
+    white-space: nowrap;
+  }
+
+  /* 只有真的溢出才挂动画（组件侧已判断，这里只是双保险） */
+  &[data-marquee="true"] &__inner {
+    animation: marquee-scroll var(--marquee-duration, 10s) linear infinite;
+  }
+
+  /* 悬停暂停：方便看清停下位置被遮住的那一段 */
+  &[data-pause-on-hover="true"]:hover &__inner {
+    animation-play-state: paused;
+  }
+
+  /* 第二份内容是装饰，不接鼠标、不进读屏 */
+  &__copy[aria-hidden="true"] {
+    pointer-events: none;
+  }
+}
+
+@keyframes marquee-scroll {
+  from {
+    transform: translateX(0);
+  }
+
+  to {
+    /* 位移 = 内容宽 + 间距，第二份的开头正好落在第一份的开头处 */
+    transform: translateX(calc(-1 * var(--marquee-distance, 0px)));
+  }
+}
+
+/* 系统开了「减少动效」时不做循环滚动，超长部分保持裁切 */
+@media (prefers-reduced-motion: reduce) {
+  .marquee-text[data-marquee="true"] .marquee-text__inner {
+    animation: none;
+  }
+}

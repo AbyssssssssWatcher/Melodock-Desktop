@@ -1,0 +1,199 @@
+.music-sheetlike-view--body-container {
+  /* 显式铺满：表格的 100% 相对这一层，任何一层收缩都会让「剩余宽度」算不出来 */
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  /**
+   * 列表上方的工具行。
+   *
+   * 按钮组已经移到封面右侧，这一行只放搜索框（普通模式）
+   * 或「全选 + 已选中 N 首」（批量模式）。
+   */
+  & .list-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 16px;
+    min-height: 34px;
+    margin-top: 6px;
+    margin-bottom: 10px;
+    /**
+     * 工具行与下方的表格**共用同一条右侧基准线**：
+     * 它铺满整个 body 容器（`width: 100%` + border-box），搜索框靠右 →
+     * 搜索框右缘 == 表格右缘 == 页面右内边距。任何一层收窄都会让两者错开，
+     * 表现就是「搜索框贴到右边、列表却短一截」。
+     */
+    width: 100%;
+    box-sizing: border-box;
+
+    &[data-selecting="true"] {
+      justify-content: flex-start;
+    }
+
+    & .search-in-music-list-container {
+      width: 260px;
+      position: relative;
+      display: flex;
+      align-items: center;
+
+      & .search-in-music-list {
+        width: 100%;
+        padding: 0.55rem calc(1.4rem + 12px) 0.55rem 0.9rem;
+        border-radius: 999px;
+        border: 1px solid transparent;
+        background: var(--placeholderColor);
+        color: var(--textColor);
+        outline: none;
+
+        &:focus {
+          border-color: var(--primaryColor);
+        }
+      }
+
+      & svg {
+        opacity: 0.6;
+        position: absolute;
+        right: 10px;
+        width: 1.15rem;
+        height: 1.15rem;
+        pointer-events: none;
+      }
+    }
+  }
+
+  /* 批量模式下的全选行 */
+  & .sheet-selection-row {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    font-size: 12.5px;
+    color: var(--textSecondary);
+
+    & .sheet-selection-row--all {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      user-select: none;
+
+      & input[type="checkbox"] {
+        width: 14px;
+        height: 14px;
+        accent-color: var(--primaryColor);
+        cursor: pointer;
+      }
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 「我喜欢」合并：重复提示条 + 行内重复角标                              */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 重复提示条（工具行左侧）。
+ *
+ * 工具行是 `justify-content: flex-end`，所以用 `margin-right: auto` 把它推到左边，
+ * 搜索框仍然贴右 —— 不改变原有排版锚点。
+ *
+ * 提示条**不删任何东西**：清理必须点右侧按钮，且要过 `Reconfirm` 确认。
+ */
+.music-sheetlike-view--body-container .list-toolbar .sheet-duplicate-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: auto;
+  padding: 2px 4px 2px 10px;
+  border-radius: 999px;
+  background: var(--placeholderColor);
+  color: var(--textSecondary);
+  font-size: 12.5px;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.music-sheetlike-view--body-container .list-toolbar .sheet-duplicate-chip--text {
+  cursor: help;
+}
+
+.music-sheetlike-view--body-container .list-toolbar .sheet-duplicate-chip--action {
+  flex: none;
+  padding: 2px 10px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--primaryColor);
+  font-size: 12.5px;
+  cursor: pointer;
+  white-space: nowrap;
+
+  &:hover {
+    background: var(--listHoverColor);
+  }
+}
+
+/**
+ * 行内「平台」图标（`MusicList` 的额外列）。
+ *
+ * 只占 56px 列宽（18px 图标 + 单元格 padding），
+ * 不加边框 / 底色 —— 这一列是**信息**，不是状态角标，克制一点才不会被读成告警。
+ *
+ * ⚠️ 图标本体必须来自 `components/PlatformIcon`（`assets/platforms/*.svg`）与
+ * `assets/imgs/logo.png`，**不要**在这里自绘 / 改色。
+ */
+.sheet-liked-source {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  cursor: help;
+  user-select: none;
+
+  /* MeloDock 品牌 logo：圆形裁切，和平台方块的视觉重量对齐 */
+  & .sheet-liked-source--md {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    object-fit: cover;
+    display: block;
+  }
+}
+
+/**
+ * 表头的排序箭头：外部列本来就不参与排序。
+ *
+ * `MusicList` 只在 `th[data-id^="file-"]` 上藏了箭头（本地音乐页的三列），
+ * 「平台」列的 id 是 `sheet-source-platform`，所以这里按精确 id 补一条 ——
+ * 不碰 `MusicList` 自己的样式，也不影响别的额外列。
+ */
+.music-list-container--with-extra-columns th[data-id="sheet-source-platform"] .sort-container {
+  display: none;
+}
+
+/* ------------------------------------------------------------------ */
+/* 拖拽排序提示                                                          */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 「可拖动排序」提示（只在能拖的歌单出现）。
+ *
+ * 排版：它是工具行里的普通 flex item，排在重复提示条之后、搜索框之前。
+ * - 有重复提示条时，由提示条的 `margin-right: auto` 把两者一起推到左边；
+ * - 没有重复提示条时，`&:first-child` 自己吃掉 `auto`，同样贴左。
+ * 两种情况都不会改变搜索框「贴右」的既有锚点。
+ */
+.music-sheetlike-view--body-container .list-toolbar .sheet-drag-hint {
+  flex: none;
+  color: var(--textSecondary);
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: nowrap;
+  opacity: 0.72;
+  cursor: help;
+  user-select: none;
+
+  &:first-child {
+    margin-right: auto;
+  }
+}

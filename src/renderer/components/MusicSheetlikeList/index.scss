@@ -1,0 +1,16 @@
+.music-sheet-like-list--container {
+    width: 100%;
+
+    & .music-sheet-like-list--body {
+        display: grid;
+        width: 100%;
+        grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+        gap: 16px;
+        /*
+         * 卡片等高：同排每一格都拉到该行最高卡的高度。
+         * 卡片内部是纵向 flex（封面 `flex: none` + 文字区固定两行），
+         * 所以拉伸不会改变封面尺寸，只会让封面顶边保持在同一水平线。
+         */
+        align-items: stretch;
+    }
+}

@@ -1,0 +1,21 @@
+/**
+ * 评论面板外壳。
+ *
+ * 列表 / 四态 / 分页的样式都在 `components/CommentList/index.scss`（面板和
+ * 刷歌页评论弹层共用），这里只剩标题行 —— 否则就是一份没人用的死样式。
+ */
+.music-comment-panel--title-container {
+  margin: 24px 16px 8px;
+  font-size: 1.2rem;
+  font-weight: 600;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+
+  /* 评论总数：跟在标题后面，次级色小字，别抢标题 */
+  & .music-comment-panel--total {
+    font-size: 0.8rem;
+    font-weight: 400;
+    opacity: 0.55;
+  }
+}

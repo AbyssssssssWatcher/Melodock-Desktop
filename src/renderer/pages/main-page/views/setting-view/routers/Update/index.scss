@@ -1,0 +1,106 @@
+.setting-view--update-container {
+    width: 100%;
+
+    & .update-info-list {
+        display: flex;
+        flex-direction: column;
+        row-gap: 8px;
+        margin-bottom: 1.2rem;
+    }
+
+    & .update-info-row {
+        // 左侧 label 用固定宽度，多行之间才能对齐；
+        // 右侧 minmax(0, 1fr) 把剩余宽度全部给 value，且允许它缩到 0 以下，
+        // 否则超长的 userData 路径会把整节撑出横向滚动条。
+        display: grid;
+        grid-template-columns: 7rem minmax(0, 1fr);
+        column-gap: 12px;
+        align-items: baseline;
+        width: 100%;
+        box-sizing: border-box;
+    }
+
+    & .update-info-label {
+        font-size: 12.5px;
+        line-height: 1.6;
+        // 次级文字色由主题系统注入（浅色 #808080 / 深色 #a0a0a6），
+        // 写死某个灰度在深色主题下会糊在背景里。
+        color: var(--textSecondary);
+    }
+
+    & .update-info-value {
+        font-size: 12.5px;
+        line-height: 1.6;
+        color: var(--textColor);
+        min-width: 0;
+    }
+
+    & .update-info-value--path {
+        // 路径里没有空格，浏览器不会自动断行，必须强制断词才能换行；
+        // 等宽字体让盘符 / 分隔符更容易一眼扫出目录层级。
+        word-break: break-all;
+        font-size: 12px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        opacity: 0.85;
+    }
+
+    & .update-block-title {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--textColor);
+        margin-bottom: 8px;
+    }
+
+    & .update-paragraph {
+        margin: 0 0 10px;
+        font-size: 12.5px;
+        line-height: 1.75;
+        color: var(--textColor);
+    }
+
+    & .update-note {
+        margin: 14px 0 0;
+        padding-left: 10px;
+        // 左侧竖线用三级文字色：既比分割线看得见，又不会抢正文的注意力
+        border-left: 2px solid var(--textTertiary);
+        font-size: 12px;
+        line-height: 1.7;
+        color: var(--textSecondary);
+    }
+
+    & .update-check-row {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-bottom: 1.2rem;
+    }
+
+    & .update-check-button {
+        appearance: none;
+        border: 1px solid var(--textTertiary);
+        background: transparent;
+        color: var(--textColor);
+        font-size: 12.5px;
+        line-height: 1.6;
+        padding: 6px 16px;
+        border-radius: 6px;
+        cursor: pointer;
+        transition: opacity 120ms ease;
+
+        &:hover:not(:disabled) {
+            opacity: 0.75;
+        }
+
+        &:disabled {
+            cursor: default;
+            opacity: 0.55;
+        }
+    }
+
+    & .update-check-status {
+        font-size: 12px;
+        line-height: 1.6;
+        color: var(--textSecondary);
+    }
+}

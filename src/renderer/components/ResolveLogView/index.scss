@@ -1,0 +1,165 @@
+/**
+ * 播放失败记录视图
+ *
+ * 两套配色：`data-tone="auto"` 走主题 token，`data-tone="dark"` 固定白字深底。
+ * 之所以要两套：播放页的源弹层底色写死了 `rgba(28,28,28,.95)`，在浅色主题下
+ * 用 token 会变成「深字压深底」，看不清。
+ */
+$dark-text: rgba(255, 255, 255, 0.86);
+$dark-text-weak: rgba(255, 255, 255, 0.4);
+$dark-text-dim: rgba(255, 255, 255, 0.55);
+
+.resolve-log {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.resolve-log--head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11.5px;
+    padding: 0 2px 6px;
+    border-bottom: 1px solid var(--dividerColor);
+    margin-bottom: 4px;
+    color: var(--textSecondary);
+}
+
+.resolve-log--back,
+.resolve-log--clear {
+    border: none;
+    background: transparent;
+    font-size: 10.5px;
+    cursor: pointer;
+    padding: 2px 4px;
+    border-radius: 5px;
+    color: var(--textSecondary);
+
+    &:hover {
+        color: var(--textColor);
+        background: var(--cardHover);
+    }
+}
+
+.resolve-log--list {
+    max-height: 260px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.resolve-log--item {
+    padding: 6px;
+    border-radius: 6px;
+
+    &:hover {
+        background: var(--cardHover);
+    }
+}
+
+.resolve-log--item-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11.5px;
+    color: var(--textColor);
+}
+
+.resolve-log--item-name {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.resolve-log--item-artist {
+    margin-left: 6px;
+    font-style: normal;
+    color: var(--textSecondary);
+    font-size: 10.5px;
+}
+
+.resolve-log--item-flag {
+    flex-shrink: 0;
+    font-size: 9.5px;
+    padding: 1px 4px;
+    border-radius: 3px;
+    border: 1px solid currentColor;
+
+    &[data-ok="true"] {
+        color: #16a34a;
+    }
+
+    &[data-ok="false"] {
+        color: #dc2626;
+    }
+}
+
+.resolve-log--item-meta {
+    margin-top: 2px;
+    font-size: 10px;
+    color: var(--textTertiary);
+    line-height: 1.4;
+    word-break: break-all;
+}
+
+.resolve-log--empty {
+    padding: 12px 6px;
+    font-size: 12px;
+    color: var(--textSecondary);
+    text-align: center;
+}
+
+/* ── 深色基调（播放页源弹层，底色恒定深色） ── */
+.resolve-log[data-tone="dark"] {
+    .resolve-log--head {
+        color: rgba(255, 255, 255, 0.7);
+        border-bottom-color: rgba(255, 255, 255, 0.08);
+    }
+
+    .resolve-log--back,
+    .resolve-log--clear {
+        color: $dark-text-dim;
+
+        &:hover {
+            color: #fff;
+            background: rgba(255, 255, 255, 0.06);
+        }
+    }
+
+    .resolve-log--item {
+        &:hover {
+            background: rgba(255, 255, 255, 0.05);
+        }
+    }
+
+    .resolve-log--item-title {
+        color: $dark-text;
+    }
+
+    .resolve-log--item-artist {
+        color: rgba(255, 255, 255, 0.5);
+    }
+
+    .resolve-log--item-flag {
+        &[data-ok="true"] {
+            color: #4ade80;
+        }
+
+        &[data-ok="false"] {
+            color: #f87171;
+        }
+    }
+
+    .resolve-log--item-meta {
+        color: $dark-text-weak;
+    }
+
+    .resolve-log--empty {
+        color: rgba(255, 255, 255, 0.45);
+    }
+}

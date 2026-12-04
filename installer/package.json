@@ -1,0 +1,10 @@
+{
+    "name": "melodock-setup",
+    "productName": "MeloDock Setup",
+    "version": "1.0.0",
+    "description": "MeloDock 图形安装程序",
+    "main": "main.js",
+    "author": "MeloDock",
+    "license": "GPL",
+    "private": true
+}

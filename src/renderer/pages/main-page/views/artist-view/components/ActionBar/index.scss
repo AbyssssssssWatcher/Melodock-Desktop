@@ -1,0 +1,59 @@
+/**
+ * 页头操作按钮行。
+ *
+ * 两个模式共用一套按钮外观，只用 `--primary` 修一下主次：
+ * 收藏是这一页的主操作（描边 + 主题色文字），批量管理是次操作（描边 + 正文色）。
+ * 都做成「描边」而不是「实心」：页头已经很满（写真 + 标题 + 统计 + 简介），
+ * 实心按钮会把视线从歌手名上抢走。
+ */
+.artist-view--actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    min-height: 32px;
+}
+
+.artist-view--action {
+    height: 32px;
+    padding: 0 16px;
+    border-radius: 999px;
+    border: 1px solid var(--dividerColor);
+    background: transparent;
+    color: var(--textColor);
+    font-size: 13px;
+    line-height: 30px;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+        background-color 140ms ease,
+        border-color 140ms ease,
+        color 140ms ease;
+
+    &:hover:not(:disabled) {
+        background: var(--listHoverColor);
+    }
+
+    &:disabled {
+        opacity: 0.45;
+        cursor: default;
+    }
+
+    &--primary {
+        border-color: var(--primaryColor);
+        color: var(--primaryColor);
+
+        &:hover:not(:disabled) {
+            background: var(--brandSoft, rgba(30, 215, 96, 0.12));
+        }
+    }
+}
+
+/**
+ * 多选模式下把「全选 / 取消」和「收藏 / 下载」分开：
+ * 左边是选择动作，右边是对选中项的动作，中间留空自动撑开。
+ */
+.artist-view--actions-gap {
+    flex: 1;
+    min-width: 8px;
+}

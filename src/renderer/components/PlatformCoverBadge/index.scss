@@ -1,0 +1,40 @@
+/**
+ * 封面平台角标（`components/PlatformCoverBadge`）。
+ *
+ * 贴在封面右上角的 20×20 小方块：
+ * - 半透明黑底 + 细白内描边 —— 任何封面（纯白 / 纯黑 / 花图）上都能读清图标；
+ * - 3 层结构：`.platform-cover-badge`（定位 + 底板）→ 内缩 2px → svg 占满 16px；
+ * - `pointer-events: none`：整块卡片是点击目标，角标只做标注，不能挡住点击；
+ * - 依赖封面容器有 `position: relative`（各卡片封面类里已补）。
+ */
+
+.platform-cover-badge {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    width: 20px;
+    height: 20px;
+    /* 3px 内缩：留出一圈深色底板，浅色封面上才看得出「贴纸」的边界（2px 时几乎被 logo 吃满） */
+    padding: 3px;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.45);
+    /* 内描边让方块边缘在任何底色上都能立住；外投影负责"贴纸"的厚度 */
+    box-shadow:
+        inset 0 0 0 1px rgba(255, 255, 255, 0.24),
+        0 1px 3px rgba(0, 0, 0, 0.32);
+    /* 半透明底后面的封面如果很花，模糊一下可读性更好（Electron 25 支持） */
+    backdrop-filter: blur(3px);
+    pointer-events: none;
+    /* 盖掉继承来的行高，否则有些卡片里 20px 的盒子会被撑高 */
+    line-height: 0;
+}
+
+.platform-cover-badge--logo {
+    display: block;
+    width: 100%;
+    height: 100%;
+}

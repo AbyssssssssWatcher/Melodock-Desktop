@@ -1,0 +1,245 @@
+/**
+ * 「清理重复项」小窗。
+ *
+ * 容器结构与 `templates/AddMusicToSheet` 一致（`Base` 模板 + `.shadow` + `.backdrop-color`），
+ * 所以半径 / 阴影 / 底色无需自己调 —— 只补「分组列表」这一层排版。
+ *
+ * 高度策略：**固定最大高度 + 内部滚动**。重复条目可能有几十组，
+ * 让弹窗跟着内容长高会把按钮顶出屏幕。
+ */
+
+.modal--liked-duplicates {
+  width: 560px;
+  max-width: calc(100vw - 64px);
+  max-height: 560px;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 12px;
+
+  /* 危险操作提示：常驻、醒目，但不要做成整条红底（用户只是来清理重复，不是来报警的） */
+  & .liked-duplicates--hint {
+    flex: none;
+    margin: 10px 16px 6px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border-left: 3px solid var(--dangerColor);
+    background: color-mix(in srgb, var(--dangerColor) 10%, transparent);
+    color: var(--textSecondary);
+    font-size: 12.5px;
+    line-height: 1.6;
+  }
+
+  & .liked-duplicates--body {
+    flex: 1;
+    min-height: 120px;
+    overflow-y: auto;
+    padding: 4px 12px 0;
+    display: flex;
+    flex-direction: column;
+    row-gap: 10px;
+  }
+
+  & .liked-duplicates--summary {
+    font-size: 12.5px;
+    color: var(--textSecondary);
+    padding: 0 4px;
+  }
+
+  & .liked-duplicates--empty {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--textSecondary);
+    font-size: 1.05rem;
+    padding: 40px 0;
+  }
+
+  & .liked-duplicates--group {
+    border: 1px solid var(--dividerColor);
+    border-radius: 10px;
+    padding: 6px 8px 4px;
+  }
+
+  & .liked-duplicates--group-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    column-gap: 10px;
+    padding: 2px 4px 6px;
+    font-size: 12px;
+    color: var(--textSecondary);
+  }
+
+  & .liked-duplicates--group-title {
+    font-weight: 600;
+  }
+
+  & .liked-duplicates--group-platforms {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  & .liked-duplicates--row {
+    display: flex;
+    align-items: center;
+    column-gap: 8px;
+    min-height: 40px;
+    padding: 2px 4px;
+    border-radius: 8px;
+
+    &:hover {
+      background: var(--listHoverColor);
+    }
+
+    &[data-confirming="true"] {
+      background: color-mix(in srgb, var(--dangerColor) 8%, transparent);
+    }
+  }
+
+  & .liked-duplicates--row-title {
+    flex: 0 1 auto;
+    max-width: 42%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 1rem;
+    font-weight: 500;
+  }
+
+  & .liked-duplicates--row-artist {
+    flex: 0 1 auto;
+    max-width: 26%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12.5px;
+    color: var(--textSecondary);
+  }
+
+  /* 平台图标紧跟在歌名 / 歌手之后 */
+  & .liked-duplicates--row-platform {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+  }
+
+  & .liked-duplicates--md {
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
+    object-fit: contain;
+  }
+
+  /* 行尾按钮组推到最右（`margin-left: auto`），与歌名区隔开 */
+  & .liked-duplicates--row-actions {
+    flex: none;
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    column-gap: 4px;
+  }
+
+  & .liked-duplicates--action {
+    width: 28px;
+    height: 28px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--textSecondary);
+    cursor: pointer;
+
+    &:hover {
+      background: var(--placeholderColor);
+      color: var(--textPrimary);
+    }
+
+    &[data-type="unfavorite"]:hover {
+      color: var(--dangerColor);
+    }
+
+    &:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+  }
+
+  & .liked-duplicates--action-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    & svg {
+      width: 16px;
+      height: 16px;
+    }
+  }
+
+  /* 行内二次确认：不弹第二个弹层（会顶掉本弹窗），就在这里完成确认 */
+  & .liked-duplicates--row[data-confirming="true"] {
+    /* 确认文案 + 两个按钮换到下一行：560px 里跟歌名挤一行必然被截成省略号 */
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
+  & .liked-duplicates--confirm {
+    flex: 1 1 auto;
+    /* 换行后独占一行，靠右对齐 */
+    flex-basis: 100%;
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    column-gap: 6px;
+    min-width: 0;
+  }
+
+  & .liked-duplicates--confirm-text {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12.5px;
+    color: var(--dangerColor);
+  }
+
+  & .liked-duplicates--confirm-button,
+  & .liked-duplicates--cancel-button {
+    flex: none;
+    padding: 3px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--dividerColor);
+    background: transparent;
+    color: var(--textPrimary);
+    font-size: 12.5px;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+  }
+
+  & .liked-duplicates--confirm-button {
+    border-color: var(--dangerColor);
+    background: var(--dangerColor);
+    color: #fff;
+
+    &:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--dangerColor) 85%, black);
+    }
+  }
+
+  & .liked-duplicates--cancel-button:hover:not(:disabled) {
+    background: var(--listHoverColor);
+  }
+}

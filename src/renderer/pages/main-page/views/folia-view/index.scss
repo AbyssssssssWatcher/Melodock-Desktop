@@ -1,0 +1,187 @@
+/**
+ * Folia 歌词可视化页面
+ *
+ * 舞台必须始终占满剩余高度：Folia 的画布按窗口尺寸自适应，
+ * 外层一旦出现滚动条，它的 16:9 布局就会被裁掉。
+ */
+
+.folia-view {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    background: #0a0a0c;
+    overflow: hidden;
+}
+
+.folia-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+    padding: 10px 16px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(20, 20, 24, 0.9);
+    color: rgba(255, 255, 255, 0.86);
+    font-size: 13px;
+    flex: none;
+    /**
+     * 无边框独立窗口：整条工具条兼作拖窗热区。
+     *
+     * ⚠️ `-webkit-app-region: drag` 不受 `pointer-events: none` 约束，
+     * 落在 drag 区里的按钮会直接点不动（AGENTS.md 里踩过这个坑）。
+     * 所以下面把所有可交互控件逐个设成 no-drag，一个都不能漏。
+     */
+    -webkit-app-region: drag;
+
+    button,
+    input,
+    select,
+    label,
+    .folia-url,
+    .folia-field {
+        -webkit-app-region: no-drag;
+    }
+}
+
+.folia-close {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    border: none;
+    background: rgba(255, 255, 255, 0.08);
+    color: inherit;
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+
+    &:hover {
+        background: rgba(255, 255, 255, 0.16);
+    }
+}
+
+.folia-title {
+    display: flex;
+    flex-direction: column;
+    min-width: 120px;
+    margin-right: 4px;
+}
+
+.folia-title-text {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+}
+
+.folia-subtitle {
+    font-size: 11px;
+    opacity: 0.55;
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.folia-field {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+
+    > span {
+        opacity: 0.7;
+    }
+
+    select,
+    input[type="text"] {
+        height: 26px;
+        border-radius: 6px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        background: rgba(255, 255, 255, 0.06);
+        color: inherit;
+        font-size: 12px;
+        padding: 0 6px;
+        outline: none;
+    }
+}
+
+.folia-check {
+    cursor: pointer;
+
+    input {
+        accent-color: var(--primaryColor, #4f8cff);
+    }
+}
+
+.folia-url {
+    flex: 1;
+    min-width: 220px;
+    height: 26px;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.06);
+    color: inherit;
+    font-size: 12px;
+    padding: 0 8px;
+    outline: none;
+}
+
+.folia-action {
+    height: 26px;
+    padding: 0 12px;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.08);
+    color: inherit;
+    font-size: 12px;
+    cursor: pointer;
+
+    &:hover {
+        background: rgba(255, 255, 255, 0.16);
+    }
+}
+
+.folia-status {
+    margin-left: auto;
+    font-size: 11px;
+    opacity: 0.5;
+    font-variant-numeric: tabular-nums;
+
+    &.is-connected {
+        opacity: 0.85;
+        color: #5bd08b;
+    }
+}
+
+.folia-stage {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    background: #000;
+}
+
+.folia-webview {
+    width: 100%;
+    height: 100%;
+    border: none;
+    display: flex;
+    background: #000;
+}
+
+.folia-placeholder,
+.folia-loading {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: rgba(255, 255, 255, 0.55);
+    font-size: 13px;
+    text-align: center;
+    padding: 24px;
+    pointer-events: none;
+}
+
+.folia-loading {
+    background: rgba(0, 0, 0, 0.35);
+}

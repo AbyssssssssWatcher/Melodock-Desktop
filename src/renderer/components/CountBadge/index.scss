@@ -1,0 +1,62 @@
+/**
+ * 数字角标（图标右上角）。
+ *
+ * 几何：`top: -0.33em` / `right: -0.44em` —— 以**自身字号**为单位，
+ * 9px 字号时正好是「上移 3px、右移 4px」（用户参考图的位置），
+ * 字号变大时偏移同比放大，不用改两处数字。
+ *
+ * 配色：无底、跟随图标文字色、`text-shadow` 兜底。参考图里的图标压在封面上，
+ * 封面可能是亮色，纯白字必须有阴影才认得出。
+ *
+ * 为什么是 `currentColor` 而不是写死白色：刷歌页 / 播放页 / 封面上的图标本身是
+ * 白色（`--shuffle-text` / `rgba(255,255,255,.88)`），角标自然就是参考图里的白字；
+ * 而播放条在**浅色主题**下图标是深色的，写死白字会在白底上变成一团只有阴影的
+ * 模糊色块（实测截图确认过）。跟随图标色，两种底色都清晰，且和图标是一个整体。
+ * 深色底（用户的实际场景）仍然是白字。
+ *
+ * 尺寸来源 `--count-badge-font`：
+ * - 默认 `9px`：应用内（播放条）的图标是 18/22px，固定 9px 合适；
+ * - 刷歌页有自己的 640 画布（`u()`），那里覆写成 `u(9) = 9/640 * 100cqw`，
+ *   跟随窗口同比缩放。判定用祖先 `.shuffle-view`，那里是唯一的尺寸容器。
+ */
+.count-badge {
+  --count-badge-font: 9px;
+
+  position: absolute;
+  top: -0.33em;
+  right: -0.44em;
+  z-index: 1;
+  font-size: var(--count-badge-font);
+  font-weight: 600;
+  line-height: 1;
+  color: currentColor;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+  white-space: nowrap;
+  /* 角标只是装饰：不抢点击（否则会挡住图标的点击热区） */
+  pointer-events: none;
+  user-select: none;
+}
+
+/* 刷歌页画布：u(9) */
+.shuffle-view .count-badge {
+  --count-badge-font: 1.40625cqw;
+}
+
+/**
+ * 小图标（播放条 / 播放页底部，18~22px）再往上提一档。
+ *
+ * 默认的 `top: -0.33em` 是按「36px 按钮里 20px 图标」（刷歌页）调的：角标
+ * 只有 6px 压进按钮，刚好落在图标上沿外侧。但播放条上的按钮是 18px、图标
+ * 铺满整个按钮，同样 6px 就会盖住图标的三分之一（实测截图里数字糊在气泡
+ * 图标上，认不出是数字还是图标的一部分）。
+ *
+ * 这里把角标整体抬到「图标上沿之上」，只压住 2px 边角 —— 仍然是图标右上角，
+ * 但不再遮挡图标本身。
+ */
+.music-info-container .count-badge,
+.music-info-operations-container .count-badge,
+.pc-comment-btn .count-badge,
+.pc-favorite-with-badge .count-badge {
+  top: -0.75em;
+  right: -0.4em;
+}

@@ -1,0 +1,117 @@
+/**
+ * 专辑网格：封面 + 专辑名 + 年份。
+ *
+ * 尺寸 / 圆角 / 悬停位移与 `recommend-sheets-view` 的歌单卡片保持一致
+ * （`minmax(148px, 1fr)` + `aspect-ratio: 1` 封面），两个页面切换时不会有割裂感。
+ */
+.artist-view--album-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+    gap: 18px 16px;
+    margin-top: 18px;
+    /* 同排卡片等高；卡片内部纵向 flex，封面 `flex: none` 所以不会被拉伸 */
+    align-items: stretch;
+}
+
+/**
+ * 专辑卡。
+ *
+ * ⚠️ 必须是 `flex` 而不是 `block`：卡片是 `<button>`，Chromium 在 button 高度
+ * 被 grid `stretch` 拉高后会**把内容垂直居中**，于是标题一行的卡封面比标题两行的
+ * 卡封面低一截（用户截图里的「封面顶部不齐」就是这个）。改成纵向 flex 后内容
+ * 从顶部开始排，封面顶边才会落在同一水平线。
+ */
+.artist-view--album-card {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+
+    &:hover .artist-view--album-cover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 18px rgba(0, 0, 0, 0.14);
+    }
+}
+
+.artist-view--album-cover {
+    /* 平台角标的定位基准（`position: relative` 本身不改变现有排版） */
+    position: relative;
+    width: 100%;
+    /* 关键：封面尺寸只由列宽决定，下方文字几行都不影响它 */
+    flex: none;
+    aspect-ratio: 1;
+    border-radius: 14px;
+    overflow: hidden;
+    background: var(--placeholderColor);
+    transition:
+        transform 140ms ease,
+        box-shadow 140ms ease;
+
+    & img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        user-select: none;
+        -webkit-user-drag: none;
+    }
+}
+
+/**
+ * 封面右上角的来源平台角标。
+ *
+ * 角标本身（20×20 圆角方块 + 原生 icon + 半透明黑底）在
+ * `components/PlatformCoverBadge/index.scss` 里，与歌曲卡 / 歌单卡共用同一套 ——
+ * 这里不再单独定位，避免三张卡片三个位置（改造前这个角标在左上角、14px 彩色圆点）。
+ */
+
+.artist-view--album-cover-fallback {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    color: var(--textTertiary);
+
+    & svg {
+        width: 30px;
+        height: 30px;
+    }
+}
+
+.artist-view--album-title {
+    display: -webkit-box;
+    flex: none;
+    margin-top: 8px;
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--textColor);
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    /* 长专辑名要能换行到第二行，不能撑破网格列 */
+    word-break: break-word;
+    /* 固定两行高度：只有一行时第二行留空，同排卡片才等高 */
+    min-height: 2.8em;
+}
+
+.artist-view--album-year {
+    display: block;
+    flex: none;
+    margin-top: 4px;
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--textSecondary);
+    /* 年份是辅助信息，不该和专辑名同权重 */
+    opacity: 0.85;
+    /* 固定一行高度：没有年份的卡（空串占位）不会比有年份的矮一行 */
+    min-height: 1.4em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}

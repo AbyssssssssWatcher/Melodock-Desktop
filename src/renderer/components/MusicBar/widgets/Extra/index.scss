@@ -1,0 +1,401 @@
+// 其他区域
+.music-extra {
+  /* 现在放了 7 个控件（音质/平台/队列/源/词/Folia 入口），
+     固定 280px 会挤到一起，交给内容撑开 */
+  width: auto;
+  min-width: 240px;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  margin-right: 12px;
+  flex-shrink: 0;
+  z-index: 300;
+
+  & .extra-btn {
+    cursor: pointer;
+    color: var(--textColor);
+    margin-left: 12px;
+    height: 32px;
+    position: relative;
+    display: flex;
+    align-items: center;
+
+    /**
+     * 音质胶囊：几何形状（高度/内距/圆角/描边/字号/不折行）统一由
+     * `components/QualityBadge/index.scss` 的 `.quality-badge` 定义（播放条、播放页、
+     * 歌曲列表音质列共用一份，颜色来自档位内联 style）。
+     * 这里**只保留播放条自己的差异**：字重、字距、指针与悬停透明度。
+     * 选择器权重 (0,3,0) 高于 `.quality-badge` (0,1,0)，改动仍然生效。
+     */
+    & .quality-tag {
+      font-weight: 500;
+      letter-spacing: 0.01em;
+      cursor: pointer;
+      opacity: 0.95;
+      transition: opacity 120ms ease;
+
+      &:hover {
+        opacity: 1;
+      }
+    }
+
+
+    /* 平台标识：只有原生 app icon（平台名已去掉，宽度只留图标本身） */
+    & .platform-tag {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      /**
+       * `height: 100%` + `align-self: center`：撑满 `.extra-btn` 的 32px 行高，
+       * 让图标的**行中线**与右侧那排图标按钮（22px svg）落在同一条基线上。
+       * 只写 `height: 20px` 时，图标是相对自己的 20px 盒子居中，看起来会上下差 1~2px。
+       */
+      height: 100%;
+      align-self: center;
+      opacity: 0.9;
+    }
+
+    /**
+     * 平台 logo 本体：必须保持 `PlatformIcon` 的 68% 内缩比例。
+     *
+     * 上面的 `& svg { width: 22px; height: 22px }` 优先级 (0,2,1) 高于
+     * `.platform-icon--logo` 的 (0,1,0) —— 不压回来的话，logo 会被撑成 22px，
+     * 而底色方块只有 size（16px），于是「色块小而字形大」，正是用户报的「图标偏大」。
+     * 这里用 (0,3,0) 的选择器把尺寸还给 68%（相对色块）。
+     */
+    & .platform-icon--logo {
+      width: 68%;
+      height: 68%;
+    }
+
+    /* 音源：文字按钮 */
+    & .source-tag {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 24px;
+      height: 20px;
+      padding: 0 8px;
+      border-radius: 10px;
+      border: 1px solid var(--dividerColor);
+      font-size: 11px;
+      line-height: 1;
+      color: var(--textSecondary);
+      cursor: pointer;
+      transition: color 120ms ease, border-color 120ms ease;
+
+      &:hover {
+        color: var(--primaryColor);
+        border-color: var(--primaryColor);
+      }
+    }
+
+    & svg {
+      width: 22px;
+      height: 22px;
+    }
+  }
+}
+
+/* 弹窗（浅色底，与播放页深色弹窗区分） */
+.extra-pop-anchor {
+  position: relative;
+}
+
+.extra-pop-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 6000;
+}
+
+.extra-pop {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  right: 0;
+  width: 306px;
+  padding: 6px;
+  border-radius: 10px;
+  background: var(--surfaceBg, #fff);
+  border: 1px solid var(--dividerColor);
+  box-shadow: 0 10px 30px var(--shadowColor, rgba(0, 0, 0, 0.12));
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 6001;
+}
+
+/* 源列表窄一些，名字短 */
+.extra-pop--source {
+  width: 300px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.extra-pop--head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 8px 7px;
+  margin-bottom: 2px;
+  border-bottom: 1px solid var(--dividerColor);
+}
+
+.extra-pop--head-label {
+  font-size: 10.5px;
+  color: var(--textTertiary, #b3b3b3);
+  flex-shrink: 0;
+}
+
+.extra-pop--head-value {
+  font-size: 10.5px;
+  color: var(--textSecondary, #808080);
+  line-height: 1.3;
+  text-align: right;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.extra-pop--item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  height: 30px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--listHoverColor, rgba(0, 0, 0, 0.04));
+  }
+
+  &[data-active="true"] {
+    background: var(--listActiveColor, rgba(0, 0, 0, 0.08));
+
+    & .extra-pop--label {
+      font-weight: 600;
+    }
+
+    & .extra-pop--params {
+      color: var(--textSecondary, #808080);
+    }
+  }
+}
+
+.extra-pop--label {
+  font-size: 12px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.extra-pop--params {
+  font-size: 10.5px;
+  line-height: 1.3;
+  color: var(--textTertiary, #b3b3b3);
+  white-space: nowrap;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.extra-pop--badge {
+  flex-shrink: 0;
+  font-size: 10px;
+  color: var(--primaryColor);
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  padding: 0 3px;
+  line-height: 1.4;
+}
+
+.extra-pop--foot {
+  padding: 7px 8px 2px;
+  margin-top: 2px;
+  border-top: 1px solid var(--dividerColor);
+  font-size: 10px;
+  color: var(--textTertiary, #b3b3b3);
+}
+
+.extra-pop--empty {
+  padding: 12px 6px;
+  font-size: 12px;
+  color: var(--textTertiary, #b3b3b3);
+  text-align: center;
+}
+
+/* 浅色底下的探测转圈 */
+.extra-pop .quality-spinner {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(0, 0, 0, 0.15);
+  border-top-color: var(--primaryColor);
+  animation: quality-spin 700ms linear infinite;
+}
+
+.extra-pop--item[data-probing="true"] {
+  cursor: progress;
+}
+
+.extra-pop--item[data-probing="true"] .extra-pop--params {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* 播放条「源」按钮：取址中转圈 + 失败角标 */
+.source-tag {
+  position: relative;
+
+  & .source-spin {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(0, 0, 0, 0.15);
+    border-top-color: var(--primaryColor);
+    animation: source-spin 700ms linear infinite;
+  }
+
+  & .source-dot {
+    position: absolute;
+    top: -5px;
+    right: -6px;
+    min-width: 13px;
+    height: 13px;
+    padding: 0 3px;
+    border-radius: 7px;
+    background: #e5484d;
+    color: #fff;
+    font-size: 9px;
+    font-style: normal;
+    line-height: 13px;
+    text-align: center;
+    box-sizing: border-box;
+  }
+}
+
+@keyframes source-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 取不到的档位：置灰但保留行 */
+.extra-pop--item[data-disabled="true"] {
+  opacity: 0.36;
+  cursor: default;
+
+  &:hover {
+    background: transparent;
+  }
+}
+
+/*
+ * 弹层底部固定一行：当前平台 + 查看日志
+ *
+ * **始终显示**（不再按有无失败记录藏起来）—— 没有失败时用户也得知道
+ * 有这么个排查入口。与上面的音源条目刻意做了视觉区分：更矮、更淡、
+ * 顶上一条分隔线，一眼看出是「另一类操作」而不是又一个音源。
+ */
+.extra-pop--logbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 6px;
+  padding: 8px 8px 2px;
+  border-top: 1px solid var(--dividerColor);
+}
+
+.extra-pop--logbar-platform {
+  min-width: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  font-size: 11px;
+  color: var(--textTertiary, #b3b3b3);
+}
+
+/* 跨平台时补的「歌单来源：xxx」副文案 */
+.extra-pop--logbar-source {
+  font-size: 10px;
+  color: var(--textTertiary, #b3b3b3);
+  opacity: 0.85;
+}
+
+/* footer 右侧按钮组：查看日志 + 查找其它版本 */
+.extra-pop--logbar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* 描边小胶囊 */
+.extra-pop--log {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 9px;
+  border: 1px solid var(--dividerColor);
+  border-radius: 999px;
+  background: transparent;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--textSecondary, #808080);
+  cursor: pointer;
+  transition:
+    color 120ms ease,
+    border-color 120ms ease,
+    background-color 120ms ease;
+
+  &:hover {
+    color: var(--textColor);
+    border-color: var(--primaryColor);
+    background: var(--brandSoft, rgba(30, 215, 96, 0.12));
+  }
+}
+
+.extra-pop--log-dot {
+  font-style: normal;
+  font-size: 9.5px;
+  line-height: 1;
+  padding: 1px 4px;
+  border-radius: 7px;
+  background: var(--dangerColor, #e5484d);
+  color: #fff;
+}
+
+/* Folia 入口：衬线字母 F（与播放页右下角同一视觉） */
+.folia-entry-btn .folia-entry-letter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid currentColor;
+  border-radius: 5px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  opacity: 0.86;
+
+  &:hover {
+    opacity: 1;
+  }
+}

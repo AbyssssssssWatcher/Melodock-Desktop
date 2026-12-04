@@ -1,0 +1,847 @@
+/**
+ * 播放页底部控制条（对齐 QQ音乐）
+ *
+ * 整条压在播放页最底部，不切背景：背景透明，靠一张模糊底衬托。
+ */
+.player-controls {
+    position: relative;
+    z-index: 3;
+    flex-shrink: 0;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 10px 28px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+
+    /**
+     * 重置按钮默认外观。
+     *
+     * 不写这段的话，<button> 会带上浏览器默认的浅色底和深色字，
+     * 在深色播放页上就是一块块白方块。
+     *
+     * 两个要点：
+     * 1. 用 `:where()` 把优先级降到 0（只保留 `.player-controls` 的 0,1,0）。
+     *    写成 `& button` 是 (0,1,1)，会**压过** `.pc-btn--play` 的 (0,1,0)，
+     *    把播放按钮的圆形底色重置掉 —— 表现就是「只有悬停才出现圆」；
+     * 2. 必须放在所有普通声明**之后**。Sass 从 1.77 起对「嵌套规则后面的声明」
+     *    报 deprecation warning，webpack 会把它当编译问题铺满整页遮罩。
+     */
+    & :where(button) {
+        appearance: none;
+        -webkit-appearance: none;
+        border: none;
+        background: transparent;
+        color: inherit;
+        font-family: inherit;
+        padding: 0;
+    }
+}
+
+.player-controls--row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+}
+
+.player-controls--side {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex: 0 0 190px;
+}
+
+.player-controls--right {
+    justify-content: flex-end;
+}
+
+.player-controls--center {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    flex: 1;
+    min-width: 0;
+    justify-content: center;
+}
+
+/* 上一首 / 播放 / 下一首 横排 */
+.player-controls--center-row {
+    display: flex;
+    align-items: center;
+    gap: 26px;
+}
+
+/* 通用按钮 */
+.pc-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.78);
+    cursor: pointer;
+    padding: 4px;
+    border-radius: 6px;
+    transition:
+        color 140ms ease,
+        background-color 140ms ease;
+
+    & svg {
+        width: 18px;
+        height: 18px;
+    }
+
+    /* hover 只染封面主色，不加底框（和顶栏按钮保持一致） */
+    &:hover {
+        color: var(--detailPrimary, #fff);
+    }
+}
+
+/* 上一首 / 下一首 */
+.pc-btn--skip {
+    & svg {
+        width: 22px;
+        height: 22px;
+    }
+}
+
+/**
+ * 收藏图标 + 右上角角标。
+ *
+ * 角标是绝对定位的，wrapper 提供参照并保持成图标原尺寸（18×18），
+ * 不撑高左组、也不改变图标之间的 16px 间距。
+ */
+.pc-favorite-with-badge {
+    position: relative;
+    display: inline-flex;
+    flex-shrink: 0;
+}
+
+/* 评论按钮：角标需要参照，且不能被 button 的 padding 盒裁掉 */
+.pc-comment-btn {
+    position: relative;
+    overflow: visible;
+}
+
+/* 播放：大圆按钮，用封面主色 */
+.pc-btn--play {
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    background: var(--detailPrimary, #ffd200);
+    color: #141414;
+    padding: 0;
+
+    & svg {
+        width: 20px;
+        height: 20px;
+    }
+
+    &:hover {
+        background: var(--detailPrimary, #ffd200);
+        color: #141414;
+        filter: brightness(1.06);
+    }
+}
+
+/* 音质标签 */
+.pc-quality {
+    height: 20px;
+    padding: 0 7px;
+    font-size: 11px;
+    border-radius: 4px;
+}
+
+/* 进度条：只占中间一段，不横跨整窗 */
+.player-progress {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    width: 100%;
+    max-width: 460px;
+    margin: 2px auto 0;
+    user-select: none;
+}
+
+.player-progress--time {
+    flex: 0 0 auto;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    color: rgba(255, 255, 255, 0.55);
+    width: 42px;
+    text-align: center;
+}
+
+.player-progress--track {
+    position: relative;
+    flex: 1;
+    height: 14px;
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+
+    /* 轨道 */
+    &::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        height: 3px;
+        border-radius: 2px;
+        background: rgba(255, 255, 255, 0.22);
+    }
+}
+
+.player-progress--fill {
+    position: absolute;
+    left: 0;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--detailPrimary, #ffd200);
+    pointer-events: none;
+}
+
+.player-progress--thumb {
+    position: absolute;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--detailPrimary, #ffd200);
+    transform: translateX(-50%);
+    pointer-events: none;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+    opacity: 0;
+    transition: opacity 120ms ease;
+}
+
+.player-progress:hover .player-progress--thumb {
+    opacity: 1;
+}
+
+/* 平台标识：只有原生 app icon（平台名已去掉，与播放条 `MusicBar/widgets/Extra` 一致） */
+.pc-platform {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    /**
+     * 18px = 旁边 `.pc-btn svg` 的图标盒高度。右组是 `align-items: center` 的 flex 行，
+     * 盒子等高后图标中线与其它按钮严格对齐（原先 20px 是为「图标 + 平台名」两段留的，
+     * 文字去掉后多出的 2px 只会让图标看着上下各差 1px）。
+     */
+    height: 18px;
+    line-height: 1;
+    opacity: 0.92;
+}
+
+/**
+ * 音量：图标 + 点击展开的竖条。
+ *
+ * 样式对齐播放进度条：细轨道 + 主色填充 + 小圆点，
+ * 只是方向变成竖直、长度更短。
+ * 不要黑色底板——它和播放页整体色调完全不搭。
+ */
+.player-volume {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.player-volume--panel {
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 8px);
+    transform: translateX(-50%);
+    width: 26px;
+    height: 96px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 12;
+}
+
+/* 竖轨：和进度条同一套视觉 */
+.player-volume--track {
+    position: relative;
+    width: 3px;
+    height: 100%;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.22);
+}
+
+.player-volume--fill {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 100%;
+    border-radius: 2px;
+    background: var(--detailPrimary, #ffd200);
+}
+
+.player-volume--thumb {
+    position: absolute;
+    left: 50%;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--detailPrimary, #ffd200);
+    transform: translate(-50%, 50%);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+
+/* 展开滑条的小箭头 */
+.player-volume--toggle {
+    width: 10px;
+    height: 22px;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: -2px;
+
+    &:hover .player-volume--caret {
+        border-left-color: var(--detailPrimary);
+    }
+}
+
+.player-volume--caret {
+    width: 0;
+    height: 0;
+    border-top: 4px solid transparent;
+    border-bottom: 4px solid transparent;
+    border-left: 5px solid rgba(255, 255, 255, 0.5);
+    transition: border-left-color 140ms ease;
+}
+
+/* 点外面收起 */
+.player-volume--mask {
+    position: fixed;
+    inset: 0;
+    z-index: 11;
+}
+
+/* 音质切换 */
+.player-quality {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.player-quality--trigger {
+    min-width: 34px;
+    font-size: 11px;
+    font-family: inherit;
+}
+
+.player-quality--mask {
+    position: fixed;
+    inset: 0;
+    z-index: 11;
+}
+
+.player-quality--menu {
+    position: absolute;
+    bottom: calc(100% + 10px);
+    /* 贴右边缘展开：胶囊本身靠右，用 left:50% 居中会顶出窗口 */
+    right: 0;
+    /* 用固定宽度而不是 min-width：绝对定位元素的 shrink-to-fit 会按 40px 的
+       胶囊宽度去算可用空间，min-width 撑不住内容，参数文字就溢出到框外 */
+    width: 306px;
+    padding: 6px;
+    border-radius: 10px;
+    background: rgba(28, 28, 28, 0.94);
+    backdrop-filter: blur(18px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    z-index: 13;
+}
+
+/* 一行 = 左档位名 + 右判据参数 */
+.player-quality--item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    height: 30px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    cursor: pointer;
+    text-align: left;
+    padding: 0 8px;
+
+    /* 探测中的行：先禁掉点击，避免点到还没确认的档位 */
+    &[data-probing="true"] {
+        cursor: progress;
+
+        & .player-quality--params {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            color: rgba(255, 255, 255, 0.5);
+        }
+    }
+
+    &:hover {
+        background: rgba(255, 255, 255, 0.08);
+    }
+
+    /* 当前实测落在这一档 */
+    &[data-active="true"] {
+        background: rgba(255, 255, 255, 0.1);
+
+        & .player-quality--label {
+            font-weight: 600;
+        }
+
+        & .player-quality--params {
+            color: rgba(255, 255, 255, 0.72);
+        }
+    }
+
+    /* 当前音源没声明这一档 */
+    &[data-disabled="true"] {
+        opacity: 0.35;
+        cursor: default;
+
+        &:hover {
+            background: transparent;
+        }
+    }
+}
+
+.player-quality--label {
+    font-size: 12px;
+    line-height: 1;
+    flex-shrink: 0;
+}
+
+/* 弹窗顶部：当前实测参数 */
+.player-quality--head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 2px 8px 7px;
+    margin-bottom: 2px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.player-quality--head-label {
+    font-size: 10.5px;
+    color: rgba(255, 255, 255, 0.42);
+    flex-shrink: 0;
+}
+
+.player-quality--head-value {
+    font-size: 10.5px;
+    color: rgba(255, 255, 255, 0.72);
+    line-height: 1.3;
+    text-align: right;
+    flex: 1;
+    min-width: 0;
+}
+
+/* 弹窗底部说明 */
+.player-quality--foot {
+    padding: 7px 8px 2px;
+    margin-top: 2px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    font-size: 10px;
+    color: rgba(255, 255, 255, 0.34);
+}
+
+/* 右侧判据：只做说明，不抢视觉重量 */
+.player-quality--params {
+    font-size: 10.5px;
+    line-height: 1.3;
+    color: rgba(255, 255, 255, 0.42);
+    white-space: nowrap;
+    /* 允许压缩到容器宽，绝不溢出到框外 */
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* 音源标识 */
+.player-source {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.player-source--trigger {
+    font-size: 12px;
+}
+
+.player-source--mask {
+    position: fixed;
+    inset: 0;
+    z-index: 11;
+}
+
+.player-source--panel {
+    position: absolute;
+    bottom: calc(100% + 10px);
+    right: 0;
+    /* 要放「源名 + 实时状态」，232 太挤 */
+    width: 300px;
+    padding: 10px;
+    border-radius: 12px;
+    background: rgba(28, 28, 28, 0.95);
+    backdrop-filter: blur(18px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    z-index: 13;
+}
+
+.player-source--title {
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.5);
+    margin-bottom: 6px;
+    padding: 0 4px;
+}
+
+.player-source--list {
+    max-height: 180px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.player-source--item {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    height: 28px;
+    padding: 0 6px;
+    border-radius: 6px;
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.82);
+    /* <button> 默认 text-align: center，名字会居中；这里改成左对齐。
+       「使用中」角标跟名字同级，靠 gap 排在名字后面，位置不变。 */
+    text-align: left;
+
+    &[data-active="true"] {
+        background: rgba(255, 255, 255, 0.08);
+
+        & .player-source--name {
+            color: var(--detailPrimary);
+            font-weight: 600;
+        }
+    }
+}
+
+.player-source--name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.player-source--platform {
+    font-size: 10px;
+    opacity: 0.9;
+    flex-shrink: 0;
+}
+
+.player-source--badge {
+    flex-shrink: 0;
+    font-size: 10px;
+    color: var(--detailPrimary);
+    border: 1px solid currentColor;
+    border-radius: 3px;
+    padding: 0 3px;
+    line-height: 1.4;
+}
+
+.player-source--empty {
+    padding: 12px 6px;
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.45);
+    text-align: center;
+}
+
+.player-source--footer {
+    margin-top: 6px;
+    padding: 6px 4px 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.45);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+/* 「查看日志 / 查找其它版本」按钮组（footer 右侧同一行） */
+.player-source--footer-actions {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+/**
+ * 音质标签：和平台标签同一套胶囊样式，颜色由档位决定。
+ *
+ * 选择器要带上 .player-controls，否则会被上面那条
+ * `.player-controls button { border: none }` 的重置覆盖掉边框，
+ * 看起来就只是「彩色文字」而不是胶囊。
+ *
+ * 几何形状的**基准**在 `components/QualityBadge/index.scss`（三处共用的 `.quality-badge`），
+ * 但这条不能省也不能只留差异：`.quality-badge` 是单类选择器 (0,1,0)，
+ * 打不过 `.player-controls button` (0,1,1) 的 `border: none` 重置，
+ * 胶囊边框会整个消失。所以这里继续完整声明形状。
+ */
+.player-controls .pc-quality {
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    padding: 0 8px;
+    border-radius: 10px;
+    border: 1px solid currentColor;
+    font-size: 11px;
+    line-height: 1;
+    white-space: nowrap;
+    font-family: inherit;
+    cursor: pointer;
+    transition: filter 140ms ease;
+
+    &:hover {
+        filter: brightness(1.15);
+    }
+}
+
+/* 档位探测中的小转圈 */
+.quality-spinner {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.25);
+  border-top-color: currentColor;
+  animation: quality-spin 700ms linear infinite;
+}
+
+@keyframes quality-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---------- 取源状态 / 日志 ---------- */
+
+/* 「源」按钮上的转圈 */
+.player-source--spin {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.25);
+  border-top-color: var(--detailPrimary, #ffd200);
+  animation: source-spin 700ms linear infinite;
+}
+
+@keyframes source-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 失败角标 */
+.player-source--dot {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 4px;
+  border-radius: 7px;
+  background: #e5484d;
+  color: #fff;
+  font-size: 9px;
+  line-height: 14px;
+  text-align: center;
+  box-sizing: border-box;
+}
+
+.player-source--dot--inline {
+  position: static;
+  margin-left: 5px;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+/* 面板标题右侧的「正在搜寻」 */
+.player-source--hint {
+  float: right;
+  font-size: 10px;
+  color: var(--detailPrimary, #ffd200);
+  opacity: 0.9;
+}
+
+/* 行内状态文字 */
+.player-source--status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.5);
+
+  &[data-status="ok"] {
+    color: #4ade80;
+  }
+
+  &[data-status="fail"] {
+    color: rgba(255, 255, 255, 0.34);
+  }
+}
+
+/* 日志按钮 */
+.player-source--log-btn {
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: transparent;
+  color: rgba(255, 255, 255, 0.7);
+  border-radius: 9px;
+  height: 20px;
+  padding: 0 8px;
+  font-size: 10.5px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+
+  &:hover {
+    color: var(--detailPrimary, #ffd200);
+    border-color: var(--detailPrimary, #ffd200);
+  }
+}
+
+/* 日志视图 */
+.player-source--log-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.7);
+  padding: 0 2px 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  margin-bottom: 4px;
+}
+
+.player-source--back,
+.player-source--clear {
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 10.5px;
+  cursor: pointer;
+  padding: 2px 4px;
+
+  &:hover {
+    color: #fff;
+  }
+}
+
+.player-source--log-list {
+  max-height: 260px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.player-source--log-item {
+  padding: 6px;
+  border-radius: 6px;
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.05);
+  }
+}
+
+.player-source--log-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.86);
+}
+
+.player-source--log-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.player-source--log-flag {
+  flex-shrink: 0;
+  font-size: 9.5px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  border: 1px solid currentColor;
+
+  &[data-ok="true"] {
+    color: #4ade80;
+  }
+
+  &[data-ok="false"] {
+    color: #f87171;
+  }
+}
+
+.player-source--log-meta {
+  margin-top: 2px;
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.4);
+  line-height: 1.4;
+  word-break: break-all;
+}
+
+/* 取不到的档位：置灰不可点（但保留位置，避免列表长度跳变） */
+.player-quality--item[data-disabled="true"] {
+  opacity: 0.36;
+  cursor: default;
+
+  &:hover {
+    background: transparent;
+  }
+}
+
+.player-source--log-artist {
+  margin-left: 6px;
+  font-style: normal;
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.42);
+}
+
+/* Folia 入口：右组最后一颗。项目里没有对应的 svg，用衬线字母 F 保持辨识度 */
+.pc-folia-btn .pc-folia-letter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0;
+}

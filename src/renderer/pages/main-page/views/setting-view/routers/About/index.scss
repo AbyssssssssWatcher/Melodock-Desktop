@@ -1,0 +1,12 @@
+.setting-view--about-container {
+    & .about-paragraph {
+        margin: 0 0 10px;
+        font-size: 12.5px;
+        line-height: 1.75;
+        color: var(--textColor);
+
+        &:last-child {
+            margin-bottom: 0;
+        }
+    }
+}

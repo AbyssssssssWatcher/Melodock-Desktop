@@ -1,0 +1,319 @@
+/**
+ * 皮肤设置窗口
+ *
+ * 无边框窗口：标题栏自己画，整条作为拖动区（-webkit-app-region: drag），
+ * 里面的按钮要单独设成 no-drag，否则点不动。
+ */
+.skin-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--skinSurface, #fff);
+}
+
+.skin-titlebar {
+  height: 42px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px 0 14px;
+  border-bottom: 1px solid var(--skinDivider, rgba(0, 0, 0, 0.07));
+  -webkit-app-region: drag;
+
+  & .skin-titlebar--title {
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+  }
+
+  & .skin-titlebar--close {
+    -webkit-app-region: no-drag;
+    width: 26px;
+    height: 26px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--skinTextSecondary, #7a7a80);
+    font-size: 13px;
+    line-height: 26px;
+    cursor: pointer;
+
+    &:hover {
+      background: rgba(0, 0, 0, 0.06);
+      color: var(--skinText, #1a1a1a);
+    }
+  }
+}
+
+.skin-content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px 14px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.skin-tip {
+  margin: 0;
+  font-size: 12px;
+  color: var(--skinTextSecondary, #7a7a80);
+}
+
+.skin-section {
+  background: var(--skinPanel, #f6f7f9);
+  border-radius: 10px;
+  padding: 12px;
+
+  & .skin-section--title {
+    margin: 0 0 10px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--skinTextSecondary, #7a7a80);
+    letter-spacing: 0.04em;
+  }
+
+  & .skin-section--body {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+}
+
+/* ---------- 色块 ---------- */
+.skin-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.skin-swatch {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  color: #fff;
+  padding: 0;
+  position: relative;
+  transition: transform 0.12s ease;
+
+  &:hover {
+    transform: translateY(-1px);
+  }
+
+  &[data-active="true"] {
+    box-shadow:
+      0 0 0 2px #fff,
+      0 0 0 4px var(--skinAccent, #1ed760);
+  }
+}
+
+/* 自定义色：外层是虚线圈，里面藏一个原生取色器 */
+.skin-swatch--custom {
+  background: #fff;
+  border: 1px dashed rgba(0, 0, 0, 0.25);
+  color: var(--skinTextSecondary, #7a7a80);
+  overflow: hidden;
+
+  & input[type="color"] {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+    border: none;
+    padding: 0;
+  }
+}
+
+/* ---------- 行 / 滑杆 ---------- */
+.skin-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+  &[data-disabled="true"] {
+    opacity: 0.45;
+  }
+}
+
+.skin-row--head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.skin-row--label {
+  font-size: 12.5px;
+}
+
+.skin-row--value {
+  font-size: 12px;
+  color: var(--skinTextSecondary, #7a7a80);
+  font-variant-numeric: tabular-nums;
+}
+
+.skin-row--hint {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--skinTextSecondary, #7a7a80);
+}
+
+.skin-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.1);
+  outline: none;
+  cursor: pointer;
+
+  &::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #fff;
+    border: 1px solid rgba(0, 0, 0, 0.12);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+    cursor: grab;
+  }
+
+  &:disabled {
+    cursor: default;
+  }
+}
+
+/* ---------- 按钮 ---------- */
+.skin-inline {
+  display: flex;
+  gap: 8px;
+}
+
+.skin-btn {
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid var(--skinAccent, #1ed760);
+  background: var(--skinAccent, #1ed760);
+  color: #fff;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: filter 0.12s ease;
+
+  &:hover:not(:disabled) {
+    filter: brightness(0.96);
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+}
+
+.skin-btn--ghost {
+  background: transparent;
+  color: var(--skinText, #1a1a1a);
+  border-color: rgba(0, 0, 0, 0.14);
+
+  &:hover:not(:disabled) {
+    background: rgba(0, 0, 0, 0.04);
+  }
+}
+
+.skin-link {
+  align-self: flex-start;
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-size: 12px;
+  color: var(--skinAccent, #1ed760);
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  /* 当前选中的默认主题（白底蓝 / 黑底红） */
+  &[data-active="true"] {
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+/* 两个默认主题并排：白底蓝 / 黑底红 */
+.skin-default-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+/**
+ * 单选胶囊（顶栏与播放条效果二选一）。
+ *
+ * 两列等宽、可换行：面板最窄 380px，窄到两列挤不下时自动竖排，
+ * 不会把「玻璃折射效果」几个字压成两行竖条。
+ */
+.skin-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+}
+
+.skin-option {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  align-items: flex-start;
+  padding: 9px 11px;
+  border-radius: 9px;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.12s ease,
+    box-shadow 0.12s ease;
+
+  &:hover {
+    border-color: rgba(0, 0, 0, 0.2);
+  }
+
+  /* 选中态：主题色描边 + 一圈柔和外发光，和色块的选中语言保持一致 */
+  &[data-active="true"] {
+    border-color: var(--skinAccent, #1ed760);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--skinAccent, #1ed760) 22%, transparent);
+  }
+
+  & .skin-option--label {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--skinText, #1a1a1a);
+  }
+
+  & .skin-option--hint {
+    font-size: 11px;
+    color: var(--skinTextSecondary, #7a7a80);
+  }
+}
+
+.skin-hint {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--skinTextSecondary, #7a7a80);
+  word-break: break-all;
+}
+
+.skin-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 4px;
+}
