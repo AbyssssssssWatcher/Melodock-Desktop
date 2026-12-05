@@ -1,25 +1,44 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
+import dayjs from "dayjs";
+import { useTranslation } from "react-i18next";
 import { RequestStateCode } from "@/common/constant";
+import { getPlatformName } from "@/common/platform-meta";
 import MusicSheetlikeView from "@/renderer/components/MusicSheetlikeView";
 import SvgAsset from "@/renderer/components/SvgAsset";
-import { saveSongsAsLocalSheet } from "@renderer/core/music-sheet/save-as";
+import FeedSourceEntry from "@renderer/components/FeedSourcePicker/FeedSourceEntry";
+import {
+    buildDatedSheetTitle,
+    saveDatedSnapshotAsLocalSheet,
+} from "@renderer/core/music-sheet/save-as";
 import { startShuffleMode } from "@renderer/pages/main-page/views/shuffle-view/controller";
 import {
+    clearDailyAllCache,
+    clearFeedCache,
     FEED_SIZE,
     FEED_TITLE,
     formatFeedSource,
+    formatFeedSourceFromPlatforms,
     isFeedKind,
     loadDailyAll,
     loadFeed,
+    readFeedSources,
+    toFeedPlatforms,
     type FeedKind,
     type FeedPlatform,
+    type IDailyAllResult,
 } from "@renderer/core/home-feed";
+import { createFeedPlatformColumn } from "./platform-column";
 import "./index.scss";
 
 /** 首页 feed 页的固定落地路由 */
 const HOME_PATH = "/main/home";
+
+/** 来源 key → 展示名：`md`（MD 本地候选池）固定品牌名，其余走平台表 */
+function labelOfSource(key: string): string {
+    return key === "md" ? "MD" : getPlatformName(key);
+}
 
 /**
  * path: `/main/feed/:kind`
@@ -119,10 +138,20 @@ function UnknownFeed(props: { kind?: string }) {
 function FeedSheet(props: { kind: FeedKind }) {
     const { kind } = props;
     const navigate = useNavigate();
+    const { t } = useTranslation();
 
     const [state, setState] = useState<RequestStateCode>(RequestStateCode.PENDING_FIRST_PAGE);
     const [songs, setSongs] = useState<IMusic.IMusicItem[]>([]);
     const [platforms, setPlatforms] = useState<FeedPlatform[]>([]);
+    /** 每日推荐的**实际来源平台**（含波点等非 feed 平台；hot/new 恒为空） */
+    const [sourcePlatforms, setSourcePlatforms] = useState<string[]>([]);
+    /**
+     * 本次**实际贡献了歌曲**的来源（按用户在「来源」窗口里拖出来的顺序）。
+     *
+     * 只喂给「收藏」时的歌单简介（「YYYY-MM-DD每日推荐歌单，来源xx、xx平台」），
+     * 与 `sourcePlatforms`（按歌曲自身平台统计）不是同一个口径。
+     */
+    const [sources, setSources] = useState<string[]>([]);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
     /** 取一次数据（首次进入与「重试」共用） */
@@ -137,12 +166,34 @@ function FeedSheet(props: { kind: FeedKind }) {
              * `loadFeed("daily")` 拿公共日推 —— 用户从卡片点进来看到的是另一批歌，
              * 而且数量对不上（30 首的配额 vs 平台全量）。
              *
-             * `loadDailyAll` 的 `songs` **不做任何截断**：登录了几个平台就把它们的
-             * 日推全部列出来（跨平台已去重），再带上本地候选池的补充。
+             * `loadDailyAll` 的 `songs` 已按「勾选的已登录平台 × 30 + 本地目标数」收口：
+             * 每个勾选且已登录的平台把日推列出来（跨平台已去重），再带上本地候选池补充。
+             *
+             * 热歌 / 新歌显式传「来源」窗口里勾选的平台，并且 **`allowFallback: false`**：
+             * 未勾选的平台一个请求都不发（默认的跨平台兜底会偷偷补一次网易云，
+             * 那就等于「取消勾选没反应」）。
              */
-            const result = kind === "daily" ? await loadDailyAll() : await loadFeed(kind, FEED_SIZE);
+            const result =
+                kind === "daily"
+                    ? await loadDailyAll()
+                    : await loadFeed(kind, FEED_SIZE, {
+                          platforms: toFeedPlatforms(kind, readFeedSources(kind)),
+                          allowFallback: false,
+                      });
             setSongs(result.songs);
             setPlatforms(result.platforms);
+            // daily 用实际来源平台（含波点）；hot/new 没有该概念，恒为空
+            setSourcePlatforms(
+                kind === "daily" ? ((result as IDailyAllResult).sourcePlatforms ?? []) : [],
+            );
+            setSources(
+                kind === "daily"
+                    ? ((result as IDailyAllResult).sources ?? [])
+                    : // hot/new：按用户勾选顺序列出**真的取到歌**的平台
+                      readFeedSources(kind).filter((key) =>
+                          (result.platforms as string[]).includes(key),
+                      ),
+            );
             if (result.songs.length === 0) {
                 setErrorMessage("这个栏目暂时没有可用的歌曲");
                 setState(RequestStateCode.ERROR);
@@ -152,6 +203,8 @@ function FeedSheet(props: { kind: FeedKind }) {
         } catch (error) {
             setSongs([]);
             setPlatforms([]);
+            setSourcePlatforms([]);
+            setSources([]);
             setErrorMessage(`加载失败：${(error as Error)?.message ?? "未知错误"}`);
             setState(RequestStateCode.ERROR);
         }
@@ -170,11 +223,33 @@ function FeedSheet(props: { kind: FeedKind }) {
             id: `feed:${kind}`,
             platform: `feed:${kind}`,
             title: FEED_TITLE[kind],
-            description: songs.length > 0 ? formatFeedSource(platforms) : "正在加载…",
+            description:
+                songs.length > 0
+                    ? kind === "daily"
+                        ? // 每日推荐按**实际来源平台**生成副标题（含波点），不用三家空兜底
+                          formatFeedSourceFromPlatforms(sourcePlatforms)
+                        : formatFeedSource(platforms)
+                    : "正在加载…",
             artwork: songs[0]?.artwork,
             musicList: songs,
         }),
-        [kind, platforms, songs],
+        [kind, platforms, sourcePlatforms, songs],
+    );
+
+    /**
+     * 列表末尾的「平台」列（与「我喜欢」同形，取值 = 歌曲自身平台）。
+     *
+     * `MusicList` 以数组身份为依赖，必须 `useMemo`；列宽可拖动由 `MusicList`
+     * 的 `music-list-column-resizer` 统一提供（按列 id 持久化）。
+     */
+    const extraColumns = useMemo(
+        () => [
+            createFeedPlatformColumn({
+                headerLabel: t("media.media_platform"),
+                labelOf: labelOfSource,
+            }),
+        ],
+        [t],
     );
 
     if (state === RequestStateCode.ERROR) {
@@ -221,11 +296,14 @@ function FeedSheet(props: { kind: FeedKind }) {
                 musicSheet={musicSheet}
                 musicList={songs}
                 state={state}
+                extraColumns={extraColumns}
                 options={
                     <FeedSheetOptions
+                        kind={kind}
                         songs={songs}
                         title={FEED_TITLE[kind]}
-                        description={musicSheet.description}
+                        sources={sources}
+                        onReload={load}
                     ></FeedSheetOptions>
                 }
             ></MusicSheetlikeView>
@@ -234,12 +312,16 @@ function FeedSheet(props: { kind: FeedKind }) {
 }
 
 interface IFeedSheetOptionsProps {
+    /** 栏目类型：收藏名带日期，并在「收藏」旁渲染「来源」入口 */
+    kind: FeedKind;
     /** 当前列表里的曲目（收藏就是存这一份） */
     songs: IMusic.IMusicItem[];
     /** 栏目名，作为新歌单标题 */
     title: string;
-    /** 栏目来源说明，作为新歌单简介 */
-    description?: string;
+    /** 本次实际贡献了歌曲的来源（按用户拖出来的顺序；`md` = MD 本地池） */
+    sources: string[];
+    /** 重新加载当前 feed（改来源后清缓存并重取） */
+    onReload: () => void | Promise<void>;
 }
 
 /**
@@ -249,9 +331,16 @@ interface IFeedSheetOptionsProps {
  *
  * 「收藏」= 把**当前这一份**存成本地收藏歌单，之后可自由增删；
  * 栏目明天换内容也不会影响已收藏的那份 —— 这正是「快照」与「订阅」的分界。
+ *
+ * 三栏口径完全一致（U8）：
+ * - 收藏名自动带本地日期（`每日推荐(YYYY-MM-DD)`），同日再次收藏复用同名歌单并整份刷新；
+ * - 简介写明日期与来源（`YYYY-MM-DD每日推荐歌单，来源xx、xx平台`）；
+ * - 在「收藏」旁提供「来源」小窗，改完来源清缓存并重新加载。
+ *   feed 收藏始终是纯本地歌单快照，**不走 like-sync、不发平台请求**。
  */
 function FeedSheetOptions(props: IFeedSheetOptionsProps) {
-    const { songs, title, description } = props;
+    const { kind, songs, title, sources, onReload } = props;
+    const { t } = useTranslation();
 
     /** 是否正在收藏（这个组件只剩这一个动作） */
     const [busy, setBusy] = useState(false);
@@ -264,33 +353,61 @@ function FeedSheetOptions(props: IFeedSheetOptionsProps) {
         }
         setBusy(true);
         try {
-            await saveSongsAsLocalSheet({
-                title,
+            // 日期用本地时区（dayjs 默认本地），与 day-seed 的「今天」口径一致
+            const date = dayjs().format("YYYY-MM-DD");
+            const result = await saveDatedSnapshotAsLocalSheet({
+                title: buildDatedSheetTitle(title, date),
                 cover: songs[0]?.artwork,
-                description,
+                description: t("feed.sheet_description", {
+                    date,
+                    title,
+                    sources: sources.map(labelOfSource).join(t("feed.source_separator")),
+                }),
                 songs: [...songs],
             });
-            toast.success(`已收藏到本地歌单（${songs.length} 首），可自由编辑`);
+            toast.success(
+                result.reused
+                    ? t("feed.updated", { songs: songs.length })
+                    : t("feed.saved", { songs: songs.length }),
+            );
         } catch (e) {
-            toast.error(`收藏失败：${(e as Error)?.message ?? "未知错误"}`);
+            toast.error(
+                t("feed.save_failed", {
+                    message: (e as Error)?.message ?? "未知错误",
+                }),
+            );
         } finally {
             setBusy(false);
         }
     };
 
     return (
-        <div
-            role="button"
-            className="option-button"
-            data-type="normalButton"
-            data-disabled={disabled}
-            title="存为本地收藏歌单：生成一份可自由增删的快照，每日推荐会变化，收藏的是当前这一份"
-            onClick={() => {
-                void saveAsLocal();
-            }}
-        >
-            <SvgAsset iconName="heart-outline"></SvgAsset>
-            <span>{busy ? "收藏中…" : "收藏"}</span>
-        </div>
+        <>
+            <div
+                role="button"
+                className="option-button"
+                data-type="normalButton"
+                data-disabled={disabled}
+                title="存为本地收藏歌单：生成一份可自由增删的快照，栏目会变化，收藏的是当前这一份"
+                onClick={() => {
+                    void saveAsLocal();
+                }}
+            >
+                <SvgAsset iconName="heart-outline"></SvgAsset>
+                <span>{busy ? "收藏中…" : "收藏"}</span>
+            </div>
+            <FeedSourceEntry
+                kind={kind}
+                onChanged={() => {
+                    // 配置已经落盘；这里只清缓存并重新取一份
+                    if (kind === "daily") {
+                        clearDailyAllCache();
+                    } else {
+                        clearFeedCache();
+                    }
+                    void onReload();
+                }}
+            />
+        </>
     );
 }

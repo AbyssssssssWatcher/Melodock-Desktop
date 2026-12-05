@@ -92,3 +92,30 @@
         background: var(--cardHover);
     }
 }
+
+/* ------------------------------------------------------------------ */
+/* 列表末尾的「平台」列                                                  */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 单元格只有一个 18px 的平台原生图标（与「我喜欢」的平台列同形）。
+ */
+.feed-source-platform {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    cursor: help;
+    user-select: none;
+}
+
+/**
+ * 这一列不参与排序：藏掉表头的排序箭头。
+ *
+ * 与「我喜欢」的平台列同一手法（见 `MusicSheetlikeView/components/Body/index.scss`）——
+ * 按列 id 精确匹配，不碰 `MusicList` 自己的样式，也不影响别的额外列。
+ */
+.music-list-container--with-extra-columns th[data-id="feed-source-platform"] .sort-container {
+    display: none;
+}

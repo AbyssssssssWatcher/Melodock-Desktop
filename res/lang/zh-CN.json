@@ -127,7 +127,13 @@
     "delete_local_downloaded_songs_success": "已删除 {{musicNums}} 首本地歌曲",
     "delete_local_downloaded_song_success": "已删除本地歌曲 [{{songName}}]",
     "reset_column_widths": "恢复默认列宽",
-    "resize_column_tooltip": "拖动调整列宽，双击恢复默认宽度"
+    "resize_column_tooltip": "拖动调整列宽，双击恢复默认宽度",
+    "move_song": "移动歌曲",
+    "move_song_current": "当前第 {{current}} 首 / 共 {{total}} 首",
+    "move_song_before_prefix": "移到第",
+    "move_song_before_suffix": "首之前",
+    "move_song_before_label": "移到第 N 首之前",
+    "move_song_invalid": "请输入 1 ~ {{total}} 之间的序号"
   },
   "search_result_page": {
     "search_result_title": "的搜索结果",
@@ -423,6 +429,8 @@
     "platform_manager_md_badge": "本地目标",
     "platform_manager_drag_hint": "拖动调整顺序",
     "platform_manager_sync_button": "同步",
+    "reset_order_confirm_title": "重置本地排序？",
+    "reset_order_confirm_desc": "同步将按平台顺序重置本地「我喜欢」的歌曲排序，你手动拖动的排序会丢失，是否继续？",
     "platform_manager_no_platform": "请至少勾选一个平台",
     "platform_manager_loading": "加载中…",
     "login_expired_tip": "{{platform}}登录已失效，请重新登录",
@@ -679,5 +687,27 @@
     "quality_atmos_plus": "全景声+",
     "quality_master": "母带",
     "quality_jymaster": "臻品母带"
+  },
+  "feed": {
+    "saved": "已收藏到本地歌单（{{songs}} 首），可自由编辑",
+    "save_failed": "收藏失败：{{message}}",
+    "updated": "已更新今日收藏（{{songs}} 首）",
+    "source_short": "来源",
+    "source_window_title": "自定义来源",
+    "source_window_desc_daily": "多平台每日推荐聚合歌单，可自定义平台来源",
+    "source_window_desc_public": "多平台聚合歌单，可自定义平台来源",
+    "source_drag_hint": "拖动可调整来源顺序",
+    "source_at_least_one": "至少保留一个来源",
+    "source_not_logged_in": "未登录",
+    "source_done": "完成",
+    "sheet_description": "{{date}}{{title}}歌单，来源{{sources}}平台",
+    "source_separator": "、"
+  },
+  "home": {
+    "account_cards": {
+      "read_failed": "「{{title}}」读取失败，请重试",
+      "retry": "重试",
+      "relogin": "重新登录"
+    }
   }
 }

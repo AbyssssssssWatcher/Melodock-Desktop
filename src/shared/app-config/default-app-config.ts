@@ -129,6 +129,21 @@ const _defaultAppConfig: IAppConfig =  {
     "recommend.queueLowWaterMark": 3,
     "recommend.queueRefillSize": 30,
 
+    /**
+     * 每日推荐来源：有账号日推能力的四家平台 + MD 自有推荐，默认全开。
+     *
+     * 运行时平台与「已登录」取交集；未勾选 / 未登录 / 无日推能力者不发请求。
+     * 汽水（qishui）没有日推端点，故不在默认列表里。
+     * `md` = 本地候选池，不需要登录；数组顺序即用户在「来源」窗口拖出来的顺序。
+     */
+    "recommend.dailySources": ["wy", "tx", "kg", "bodian", "md"],
+    /** 「热歌速递」来源（只有 wy / tx / kg 有热歌接口），默认全开 */
+    "recommend.hotSources": ["wy", "tx", "kg"],
+    /** 「新歌推荐」来源（只有 wy / tx / kg 有新歌接口），默认全开 */
+    "recommend.newSources": ["wy", "tx", "kg"],
+    /** 每日推荐里 MD 自有（本地/听歌历史）日推条数（默认 30） */
+    "recommend.dailyLocalCount": 30,
+
     "normal.ambientColor": true,
     "normal.audioVisualizer": false,
 

@@ -21,19 +21,24 @@ import {
     accountCardCacheKey,
     buildAccountAlbumRequest,
     buildAccountFeedRequest,
+    clearAccountCardsCache,
     computeAccountRefreshCooldown,
     cooldownSecondsFromRetryAfter,
     createLoadingState,
     demoteNeedLoginToError,
     isCacheFresh,
+    loadAccountCards,
     markAccountRefreshDone,
     mergeAccountFeedSheets,
+    needsForcedLoginReverify,
+    forceReverifyLogin,
     normalizeAccountCardPlatform,
     performManualRefresh,
     pickDefaultAccountCardPlatform,
     preferLastGoodSection,
     resolveAccountCardPlatform,
     resolveManualRefreshGate,
+    shouldCheckAccountLogin,
     shouldLoadAccountCardModule,
     shouldSkipAccountRefresh,
     toAccountAlbumItem,
@@ -42,8 +47,33 @@ import {
     toAlbumBrief,
     toMusicItem,
     toMusicSheetItem,
+    verifyAccountPlatformLogin,
     type IMainRefreshBridge,
 } from "../account-cards";
+
+test("33. forceReverifyLogin：一次点击内共用回流时间戳，最多一次 checkLogin", async () => {
+    const checkLoginCalls: string[] = [];
+    const restore = installFakePlatformBridges({
+        accounts: [{ platform: "kg", status: "loggedIn" }],
+        checkLogin: (platform) => checkLoginCalls.push(platform),
+    });
+    try {
+        // 模拟 retry：先校验（respectThrottle:false → 总是发一次并写时间戳）
+        const first = forceReverifyLogin("kg", ["kg"], { respectThrottle: false });
+        // 紧随其后的 loadAccountCards 回流闸（respectThrottle:true）应看到刚写的时间戳而跳过
+        const second = forceReverifyLogin("kg", ["kg"], { respectThrottle: true });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        assert.equal(first, true, "retry 路径必须真的校验一次");
+        assert.equal(second, false, "同一次点击里回流闸不得重复校验");
+        assert.equal(
+            checkLoginCalls.filter((p) => p === "kg").length,
+            1,
+            "一次点击最多一次 checkLogin（不再双发）",
+        );
+    } finally {
+        restore();
+    }
+});
 
 /** 造一首归一的 QQ 歌曲 */
 function makeSong(mid: string, index = 0): QqApi.IMeloSong {
@@ -336,8 +366,9 @@ test("17. normalizeAccountCardPlatform：非法值一律回落到 all", () => {
 });
 
 test("18. 请求组装：platform 非 all 时必须透传，all 时不能带该字段", () => {
-    const allFeed = buildAccountFeedRequest("featured", "all");
-    assert.deepEqual(allFeed, { kind: "featured", limit: ACCOUNT_CARD_LIMIT });
+    // featured 会注入日种子；传固定 dayIndex 让断言可复现
+    const allFeed = buildAccountFeedRequest("featured", "all", ACCOUNT_CARD_LIMIT, 42);
+    assert.deepEqual(allFeed, { kind: "featured", limit: ACCOUNT_CARD_LIMIT, dayIndex: 42 });
     assert.equal(
         "platform" in allFeed,
         false,
@@ -354,6 +385,34 @@ test("18. 请求组装：platform 非 all 时必须透传，all 时不能带该�
     assert.deepEqual(allAlbums, { limit: ACCOUNT_CARD_LIMIT });
     assert.equal("platform" in allAlbums, false);
     assert.deepEqual(buildAccountAlbumRequest("kg", 5), { limit: 5, platform: "kg" });
+});
+
+test("18c. 推荐请求注入日种子、缓存 key 带日期（同日稳定 / 跨天不同，其它区块不受影响）", () => {
+    // 日种子只注入 featured，其它分类不注入（避免改变既有语义）
+    assert.equal(buildAccountFeedRequest("featured", "wy", ACCOUNT_CARD_LIMIT, 100).dayIndex, 100);
+    assert.equal("dayIndex" in buildAccountFeedRequest("liked", "wy"), false);
+    assert.equal("dayIndex" in buildAccountFeedRequest("radio", "wy"), false);
+    assert.equal("dayIndex" in buildAccountFeedRequest("playlists", "wy"), false);
+
+    const loggedIn = ["wy", "tx"];
+    // 「推荐」的缓存 key：同一天两次相同、相邻两天不同
+    const d100 = accountCardCacheKey("guessYouLike", loggedIn, "wy", 100);
+    const d100Again = accountCardCacheKey("guessYouLike", loggedIn, "wy", 100);
+    const d101 = accountCardCacheKey("guessYouLike", loggedIn, "wy", 101);
+    assert.equal(d100, d100Again, "同一天「推荐」缓存 key 必须一致");
+    assert.notEqual(d100, d101, "跨天「推荐」缓存 key 必须不同（不命中昨日缓存）");
+
+    // 其它区块不带 day 维度：即使传了的 day 值不同也一致，且与历史 key 逐字相同
+    assert.equal(
+        accountCardCacheKey("userPlaylists", loggedIn, "wy"),
+        "userPlaylists|tx,wy|wy",
+        "非推荐区块 key 与改造前逐字一致",
+    );
+    assert.equal(
+        accountCardCacheKey("userPlaylists", loggedIn, "wy", 100),
+        "userPlaylists|tx,wy|wy",
+        "非推荐区块忽略 dayIndex，不会因日期抖动而丢缓存",
+    );
 });
 
 test("18b. resolveAccountCardPlatform：UI 去掉「全部」后的落值规则", () => {
@@ -658,4 +717,111 @@ test("30. 汽水切平台时序：先 ready 后一次误报 needLogin，最终�
     const kept = preferLastGoodSection(demoted, lastGood);
     assert.equal(kept.status, "ready", "最终不能从「有卡片」变成登录提示/读取失败");
     assert.equal(kept.items.length, 1);
+});
+
+// ------------------------------------------------ 登录态检测回流（A+B 需求 1）
+// 背景：已登录平台被上游误报 needLogin（auth-required 抖动）时，不能当成真未登录。
+// A. loadAccountCards 应触发一次**强制**登录态校验，并最终把区块降级成 error（真失败）。
+// B. 「重试 / 重新登录」路径用的 force 校验必须能绕过 30 秒节流（否则用户点了没反应）。
+
+/** 给测试注入一个只带必要方法的假 window 桥，返回还原函数 */
+function installFakePlatformBridges(options: {
+    accounts: Array<{ platform: string; status: string }>;
+    checkLogin: (platform: string) => void;
+    feedNeedLogin?: boolean;
+}): () => void {
+    const fakeWindow = {
+        "@shared/platform-auth": {
+            getAccounts: async () => options.accounts,
+            checkLogin: async (platform: string) => {
+                options.checkLogin(platform);
+                return { platform, status: "loggedIn" };
+            },
+        },
+        "@shared/platform-adapter": {
+            getAccountFeed: async () => ({
+                available: false,
+                needLogin: options.feedNeedLogin === true,
+                itemType: "song",
+                items: [] as unknown[],
+                hasMore: false,
+            }),
+            getAccountAlbums: async () => ({
+                available: false,
+                needLogin: options.feedNeedLogin === true,
+                items: [] as unknown[],
+            }),
+        },
+    };
+    (globalThis as unknown as { window?: unknown }).window = fakeWindow;
+    return () => {
+        delete (globalThis as unknown as { window?: unknown }).window;
+    };
+}
+
+test("31. 已登录却 needLogin → loadAccountCards 触发一次强制登录校验并降级为 error", async () => {
+    // 纯判定边界：已登录 + needLogin 才回流；未登录 / all / 非 needLogin 都不回流
+    assert.equal(needsForcedLoginReverify([{ status: "needLogin", items: [] }], "wy", ["wy"]), true);
+    assert.equal(
+        needsForcedLoginReverify([{ status: "needLogin", items: [] }], "wy", []),
+        false,
+        "平台未登录时 needLogin 是真的，不该回流",
+    );
+    assert.equal(needsForcedLoginReverify([{ status: "needLogin", items: [] }], "all", ["wy"]), false);
+    assert.equal(needsForcedLoginReverify([{ status: "ready", items: [] }], "wy", ["wy"]), false);
+
+    const checkLoginCalls: string[] = [];
+    const restore = installFakePlatformBridges({
+        accounts: [{ platform: "wy", status: "loggedIn" }],
+        checkLogin: (platform) => checkLoginCalls.push(platform),
+        feedNeedLogin: true,
+    });
+    try {
+        clearAccountCardsCache();
+        const state = await loadAccountCards({ platform: "wy", force: true });
+        assert.equal(
+            state.guessYouLike.status,
+            "error",
+            "已登录却 needLogin 必须降级成「读取失败」，不能显示登录引导",
+        );
+        assert.equal(state.userPlaylists.status, "error");
+        assert.ok(
+            checkLoginCalls.includes("wy"),
+            "已登录平台被误报未登录时，必须触发一次强制登录态校验",
+        );
+    } finally {
+        clearAccountCardsCache();
+        restore();
+    }
+});
+
+test("32. 重试路径：force 校验绕过 30 秒节流，即便刚校验过也会再次触发", async () => {
+    const checkLoginCalls: string[] = [];
+    const restore = installFakePlatformBridges({
+        accounts: [{ platform: "tx", status: "loggedIn" }],
+        checkLogin: (platform) => checkLoginCalls.push(platform),
+    });
+    try {
+        // 先来一次普通校验（记录该平台最近校验时间）
+        verifyAccountPlatformLogin("tx", ["tx"]);
+        // 让 fire-and-forget 的 finally 清掉「在途」标记
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        // 30 秒内的普通校验应被节流
+        assert.equal(
+            shouldCheckAccountLogin("tx", Date.now(), 30_000, false),
+            false,
+            "普通校验在 30 秒内应被节流",
+        );
+        assert.equal(checkLoginCalls.filter((p) => p === "tx").length, 1, "第一次普通校验只发一次");
+        // force（retry 用）应绕过 30 秒节流，再校验一次
+        verifyAccountPlatformLogin("tx", ["tx"], { force: true });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        assert.equal(
+            checkLoginCalls.filter((p) => p === "tx").length,
+            2,
+            "force 校验必须绕过节流再次触发（重试按钮不能被 30 秒节流挡住）",
+        );
+    } finally {
+        restore();
+    }
 });

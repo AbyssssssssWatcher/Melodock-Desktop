@@ -23,6 +23,7 @@ import {
     MUSIC_LIST_DRAG_TAG,
     hasMusicListDragPayload,
     isMusicListDragTag,
+    moveListItemBefore,
     moveListItemTo,
     resolveDropInsertIndex,
 } from "../drop-target";
@@ -127,4 +128,57 @@ test("[D1] drop 阶段比较的是**值**：itemTag 的值大小写/空白都不
     assert.equal(isMusicListDragTag("platform-like-order"), false);
     assert.equal(isMusicListDragTag(""), false);
     assert.equal(isMusicListDragTag(null), false);
+});
+
+/* ------------------------------------------------------------------ */
+/* 需求「移动歌曲 → 移到第 N 首之前」（moveListItemBefore）             */
+/* ------------------------------------------------------------------ */
+
+test("[移动歌曲] 第 N 首之前 → 插入位 = N-1：把第 2 条移到第 1 首之前", () => {
+    // from=1, beforeN=1 → insertIndex=0 → 移到最前
+    assert.deepEqual(moveListItemBefore(LIST, 1, 1), ["b", "a", "c", "d"]);
+});
+
+test("[移动歌曲] 把第 1 条移到第 4 首之前（下移）→ 落在第 3 位、仍在第 4 首之前", () => {
+    // from=0, beforeN=4 → insertIndex=3 → splice(2) → b,c,a,d
+    assert.deepEqual(moveListItemBefore(LIST, 0, 4), ["b", "c", "a", "d"]);
+});
+
+test("[移动歌曲] 移到最末首之前：把第 4 条移到第 2 首之前（上移）", () => {
+    // from=3, beforeN=2 → insertIndex=1 → splice(1) → a,d,b,c
+    assert.deepEqual(moveListItemBefore(LIST, 3, 2), ["a", "d", "b", "c"]);
+});
+
+test("[移动歌曲] 等价 no-op：beforeN 指向当前项自身 → null（不落库）", () => {
+    // from=2, beforeN=3 → insertIndex=2 → moveListItemTo 返回 null（from===insert）
+    assert.equal(moveListItemBefore(LIST, 2, 3), null);
+});
+
+test("[移动歌曲] 等价 no-op：把当前项移到「它的下一项之前」→ 顺序不变 → null", () => {
+    // from=1, beforeN=3 → insertIndex=2 → moveListItemTo 返回同序新数组 → 判等价为 null
+    assert.equal(moveListItemBefore(LIST, 1, 3), null);
+});
+
+test("[移动歌曲] 非法入参一律 null（越界 / NaN / 小数 / 非数组，不产生新数组）", () => {
+    assert.equal(moveListItemBefore(LIST, -1, 1), null);
+    assert.equal(moveListItemBefore(LIST, 4, 1), null);
+    assert.equal(moveListItemBefore(LIST, 0, 0), null);
+    assert.equal(moveListItemBefore(LIST, 0, 5), null, "beforeN 超过 length 视为非法");
+    assert.equal(moveListItemBefore(LIST, 0, 1.5), null);
+    assert.equal(moveListItemBefore(LIST, Number.NaN, 1), null);
+    assert.equal(moveListItemBefore(null as unknown as string[], 0, 1), null);
+});
+
+test("[移动歌曲] 过滤态：只在可见子集上移动，隐藏项不参与也不丢", () => {
+    const visible = ["a", "c"]; // b / d 被搜索过滤掉
+    assert.deepEqual(moveListItemBefore(visible, 1, 1), ["c", "a"]);
+    assert.equal(moveListItemBefore(visible, 0, 1), null, "移到自身之前 = no-op");
+});
+
+test("[移动歌曲] 不修改入参，元素集合守恒（丢歌 = 数据事故）", () => {
+    const original = [...LIST];
+    const moved = moveListItemBefore(LIST, 0, 3);
+    assert.deepEqual(LIST, original, "入参必须保持不变");
+    assert.equal(moved?.length, LIST.length);
+    assert.deepEqual([...(moved ?? [])].sort(), [...LIST].sort());
 });

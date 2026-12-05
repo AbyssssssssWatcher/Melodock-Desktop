@@ -24,6 +24,7 @@ import { attachPlaybackDiag, playbackLog } from "../core/diagnostics/playback-lo
 import { maybeProbeNextTier } from "../core/media-source/next-tier-probe";
 import LxRuntime from "@shared/lx-runtime/renderer";
 import { setupSheetSyncCoordinator } from "@renderer/core/music-sheet/sync";
+import { maybeAutoMergeLiked } from "@renderer/core/like-sync/merge-liked";
 import { prepareShuffleQueue } from "@renderer/pages/main-page/views/shuffle-view/controller";
 import {
     getPoolStoreStatus,
@@ -63,6 +64,21 @@ export default async function () {
      * 调用**不 await**：启动同步在后台串行跑，不能挡在首屏渲染前面。
      */
     setupSheetSyncCoordinator();
+    /**
+     * 「我喜欢」自动拉取（启动就绪后静默跑一次）。
+     *
+     * 用户需求：在网易云等平台新收藏后，MD 的「我喜欢」应**自动**同步过来，
+     * 而不是只能手动点「平台♥️歌曲管理 → 同步」。
+     *
+     * 放在这里是因为：
+     * - 必须在 `MusicSheet.frontend.setupMusicSheets()` 之后（默认依赖要读本地完整条目）；
+     * - 账号从磁盘加载后 `PlatformAuth.getAccounts()` 才能返回 `loggedIn`；
+     *   内部只对「已登录且被勾选」的平台拉取，未登录 / 未勾选一个请求都不发。
+     *
+     * 调用**不 await**：自动拉取要在后台静默进行，不能挡首屏；节流（1 分钟）、
+     * 仅登录平台、失败静默、与手动「同步」互斥都在 `maybeAutoMergeLiked` / `runLikedMerge` 内部保证。
+     */
+    void maybeAutoMergeLiked();
     /**
      * 刷歌队列在启动时就生成：首页卡片要拿第一首的封面当底图，
      * 进刷歌页也不再有「等一批」的空窗。

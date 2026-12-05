@@ -3,7 +3,14 @@
   display: flex;
   min-height: 160px;
 
-  & img {
+  /**
+   * 只作用于**封面图**（`.sheet-cover-container` 的直接子 `<img>`）。
+   *
+   * 这里不能写无差别的 `& img { … }`：描述行里的 `PlatformIcon` 在 PNG 图标
+   * 分支下渲染的也是 `<img>`（`.platform-icon--png-logo`，宽度 100%），
+   * 会被父级这条 specificity 更高的规则强行撑成 160px，溢出并遮住歌单标题。
+   */
+  & > .sheet-cover-container > img {
     width: 160px;
     height: 160px;
     border-radius: 8px;

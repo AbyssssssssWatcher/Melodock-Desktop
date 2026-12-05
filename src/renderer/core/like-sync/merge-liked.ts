@@ -263,6 +263,22 @@ export interface ILikedMergeOptions {
      * 且**不会**因合并而向任何平台发写请求（本模块本来就不写平台，这里只是统一「归属」口径）。
      */
     syncEnabled?: boolean;
+    /**
+     * 是否允许**整表按平台重新分桶重排**本地顺序（默认 `false`，安全默认）。
+     *
+     * ## 为什么默认 `false`（用户反馈「再进『我喜欢』位置跑回平台区块第一」的根因）
+     *
+     * 无新增条目时，旧实现只要调用方显式传了 `platformOrder` 就无条件
+     * `persistTimelineOrder(local)` → **整表按平台重新分桶**。但「平台♥️歌曲管理 → 同步」
+     * 弹窗每次都会传 `platformOrder`，于是**每次进页/启动的自动同步第二轮**都会把整表重排，
+     * 覆盖掉首轮「整体置顶」以及用户后续的小范围手动拖动（新网易歌被排回 wy 桶第一位）。
+     *
+     * 现在只有「平台♥️歌曲管理」的**大范围操作**在弹确认后才显式传 `resetOrder:true`；
+     * 自动路径（启动 / 进页）一律传 `false`，于是：
+     * - `toAdd` 非空：仍走 {@link persistPinnedOrder} 增量置顶（不受影响）；
+     * - `toAdd` 为空：**不重排**，保持本地顺序（不再把整表按平台分桶）。
+     */
+    resetOrder?: boolean;
 }
 
 /**
@@ -273,7 +289,7 @@ export interface ILikedMergeOptions {
  * @param deps 依赖（单测注入；默认走渲染桥 + 本地写库）
  * @returns 结果（**永不抛异常**）
  */
-export async function runLikedMerge(
+async function runLikedMergeInternal(
     localSongs: readonly IMusic.IMusicItem[] | null | undefined,
     options: ILikedMergeOptions = {},
     deps: ILikedMergeDeps = getDefaultLikedMergeDeps(),
@@ -307,6 +323,13 @@ export async function runLikedMerge(
         : requestedPlatforms;
     /** 同步开关：只有显式 `false` 才算关闭（缺省 = 开启，与既有配置口径一致） */
     const syncEnabled = options?.syncEnabled !== false;
+    /**
+     * 是否允许整表按平台重新分桶重排（**默认 `false`**，安全默认）。
+     *
+     * 只有「平台♥️歌曲管理」的大范围操作在弹确认后才传 `true`；自动路径（启动 / 进页）
+     * 全部为 `false` —— 无新增时绝不重排整表，避免把首轮整体置顶 / 用户手动拖动打回平台区块。
+     */
+    const resetOrder = options?.resetOrder === true;
     try {
         const fetched: IFetchedPlatform[] = [];
         for (const platform of attemptedPlatforms) {
@@ -411,23 +434,23 @@ export async function runLikedMerge(
 
         if (plan.toAdd.length === 0) {
             /**
-             * ## 没有新增条目时**仍然应用用户设定的平台顺序**（用户反馈的根因）
+             * ## 没有新增条目时：**仅当「大范围操作」显式要求重置**才整表重排
              *
-             * 用户实测：第一次同步把网易云 / 汽水的歌加进来了，然后**把顺序拖成
-             * QQ → 网易云 → 汽水 再同步** —— 此时所有歌都已存在（`toAdd` 为空），
-             * 改造前这里**直接 return、从不调用 `writeOrder`**，于是新拖出来的顺序
-             * 完全没生效（表现为「汽水没排在网易之后」）。
+             * 历史行为（用户反馈的根因）：只要调用方显式给了 `platformOrder`（「平台♥️歌曲管理」
+             * 弹窗每次都会传），就无条件 `persistTimelineOrder(local)` → 整表按平台重新分桶。
+             * 于是**每次进页 / 启动的自动同步第二轮**都会把首轮「整体置顶」和用户后续的小范围
+             * 手动拖动覆盖掉（新网易歌被排回 wy 桶第一位）。
              *
-             * 所以：只要调用方**显式**给了平台顺序（弹窗每次都会传）、本地有歌、
-             * 且不是「五家全异常失败」，就仍按用户顺序把整表落库一次。
-             * 旧调用方 / 单测不传 `platformOrder` → 行为与改造前逐字节一致（不发生重排）。
+             * 现在收敛到 {@link ILikedMergeOptions.resetOrder}：
+             * - **自动路径**（启动 / 进页）传 `false` → 这里**不重排**，保持本地顺序；
+             * - **「平台♥️歌曲管理 → 同步」大范围操作**弹确认后传 `true` → 才按用户拖拽的平台
+             *   顺序把整表落库一次（「改平台顺序后点同步生效」这条既有能力保留）。
              *
              * ⚠️ 只重排、不增删：`persistTimelineOrder` 内部只调 `writeOrder`，
-             * 且 `writeOrder` 的默认实现有「库里有、这份顺序里没有 → 放弃排序」的保护，
-             * 绝不丢歌。
+             * 且 `writeOrder` 的默认实现有「库里有、这份顺序里没有 → 放弃排序」的保护，绝不丢歌。
              */
             const reordered =
-                !allFetchFailed && hasExplicitPlatformOrder && local.length > 0
+                !allFetchFailed && resetOrder && hasExplicitPlatformOrder && local.length > 0
                     ? await persistTimelineOrder(local, deps, platformOrder)
                     : false;
             return {
@@ -480,16 +503,22 @@ export async function runLikedMerge(
         }
 
         /**
-         * **整表复排**（用户反馈「合并后排序变乱」的落点）。
+         * **本次新增整体置顶 + 旧条目原相对顺序**（用户需求：同步进来的歌置顶）。
          *
-         * `writeLocal` 只是把新块**前插**进去，本地原有条目原地不动 ——
-         * 整表就变成「平台块交错」。这里按「平台先后 → 平台内保留当前相对顺序」
-         * 重新拼接一次并落库（产品决策：一次拼接 + 完全自由拖）。
+         * 用户反馈「网易云新收藏后，MD『我喜欢』里新歌没出现在最前」。旧实现把
+         * `[...toAdd, ...local]` 交给 `persistTimelineOrder` 按**平台分桶**重排，
+         * 结果只是「同一平台桶内」新歌在前，跨平台并不置顶（新同步的 tx 歌会排到
+         * 全部 wy 旧歌之后）。
          *
-         * 入参把 `toAdd` 放前面：同一平台内「刚合并进来的（平台侧最新）」排在
-         * 本地旧条目之上，与 `addMusicToSheet` 的前插语义一致。
+         * 现在改为：
+         * - `toAdd` 先按**平台拼接顺序**排好（保留平台先后，与 `writeLocal` 的入参一致）；
+         * - 再把**本地旧条目原样跟随**（保持它们进入本函数时的相对顺序，不再按平台分桶，
+         *   避免把用户此前拖出来的顺序打散）。
+         *
+         * 安全校验（库键集合必须覆盖、只写完整条目）仍在 `writeOrder` 的默认实现里兜底，
+         * 这里只是把「预排好的整表」交给它，**不做任何删除**。
          */
-        const reordered = await persistTimelineOrder([...toAdd, ...local], deps, platformOrder);
+        const reordered = await persistPinnedOrder(toAdd, local, deps, platformOrder);
 
         return {
             plan,
@@ -511,6 +540,41 @@ export async function runLikedMerge(
             reordered: false,
         };
     }
+}
+
+/**
+ * 进行中的合并任务（用于「自动拉取」与手动「同步」**互斥**，避免并发重复拉）。
+ *
+ * 多入口（启动自动、进「我喜欢」页自动、弹窗里的手动「同步」）最终都汇到
+ * {@link runLikedMerge}；这里做**并发去重**：若已有一轮在跑，后来的调用直接复用
+ * 同一份 Promise 结果，不会对平台再打一遍请求（风控友好）。
+ */
+let inFlightMerge: Promise<ILikedMergeRunResult> | null = null;
+
+/**
+ * 拉取平台「我喜欢」并合并进本地「我喜欢」（**唯一对外入口**，带并发去重）。
+ *
+ * @param localSongs 本地「我喜欢」当前条目（计划函数的输入，不会被修改）
+ * @param options 见 {@link ILikedMergeOptions}（不传 = 旧行为）
+ * @param deps 依赖（单测注入；默认走渲染桥 + 本地写库）
+ * @returns 结果（**永不抛异常**）
+ */
+export function runLikedMerge(
+    localSongs: readonly IMusic.IMusicItem[] | null | undefined,
+    options: ILikedMergeOptions = {},
+    deps: ILikedMergeDeps = getDefaultLikedMergeDeps(),
+): Promise<ILikedMergeRunResult> {
+    if (inFlightMerge) {
+        // 已有一轮在跑：复用它，避免同一时间窗向平台重复拉取
+        return inFlightMerge;
+    }
+    const task = runLikedMergeInternal(localSongs, options, deps).finally(() => {
+        if (inFlightMerge === task) {
+            inFlightMerge = null;
+        }
+    });
+    inFlightMerge = task;
+    return task;
 }
 
 /**
@@ -539,6 +603,48 @@ async function persistTimelineOrder(
                 platformOrder && platformOrder.length > 0 ? { platformOrder } : {},
             ),
         );
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * 把「**本次新增整体置顶 + 旧条目原相对顺序**」的整表落库。
+ *
+ * 与 {@link persistTimelineOrder} 的区别：这里**不再按平台分桶重排整表**，
+ * 而是只把 `toAdd` 按平台拼接顺序排好、整体放到最前，再把本地旧条目原样跟随。
+ * 这样「本次新同步进来的歌」跨平台也一定在顶部，且旧歌之间的相对顺序不被破坏。
+ *
+ * 安全边界仍由 `deps.writeOrder` 的默认实现保证（库键集合必须全覆盖才写、
+ * 只写完整条目、绝不删歌）；本函数只负责准备「预排好的整表」。
+ *
+ * 永不抛异常：排序失败最多是「顺序没变」，不能反过来让合并被判定为失败。
+ *
+ * @param toAdd 本次新增条目（完整条目，含平台/歌名等字段）
+ * @param local 本地旧条目（顺序 = 进入合并时的相对顺序）
+ * @param deps 依赖
+ * @param platformOrder 平台拼接顺序（用户拖拽顺序；缺省用默认值）
+ * @returns 是否真的落库成功
+ */
+async function persistPinnedOrder(
+    toAdd: readonly IMusic.IMusicItem[],
+    local: readonly IMusic.IMusicItem[],
+    deps: ILikedMergeDeps,
+    platformOrder?: readonly string[],
+): Promise<boolean> {
+    if (typeof deps.writeOrder !== "function") {
+        return false;
+    }
+    if (toAdd.length === 0 && local.length === 0) {
+        return false;
+    }
+    try {
+        const pinnedToAdd = orderLikedItemsByTimeline(
+            toAdd,
+            platformOrder && platformOrder.length > 0 ? { platformOrder } : {},
+        );
+        await deps.writeOrder([...pinnedToAdd, ...local]);
         return true;
     } catch {
         return false;
@@ -626,4 +732,187 @@ export function getDefaultLikedMergeDeps(): ILikedMergeDeps {
         defaultDepsCache = createDefaultLikedMergeDeps();
     }
     return defaultDepsCache;
+}
+
+/* ------------------------------------------------------------------ */
+/* 自动拉取（启动 / 进入「我喜欢」页）                                   */
+/* ------------------------------------------------------------------ */
+
+/** 自动拉取「我喜欢」的节流窗口（毫秒）：1 分钟内重复进入「我喜欢」页只触发一次。 */
+export const AUTO_LIKED_MERGE_COOLDOWN_MS = 60_000;
+
+/**
+ * 上次**自动**触发的时间戳（模块级；启动与进页共用同一个节流窗口）。
+ *
+ * 只记录「确实要发起拉取」的那一次（未登录 / 未勾选不消耗），
+ * 手动「同步」不经过这里，因此手动永远可用、不受节流限制。
+ */
+let lastAutoMergeAt = 0;
+
+/** 自动合并是否正在推进（防重入；真正的并发去重由 {@link runLikedMerge} 的 `inFlightMerge` 保证）。 */
+let autoMergeRunning = false;
+
+/** 自动拉取要用的目标（已登录 + 已勾选 + 顺序 + 同步开关）。 */
+export interface IAutoLikedMergeTargets {
+    /** 已登录且被勾选的平台（白名单 key） */
+    platforms: string[];
+    /** 用户拖拽的平台拼接顺序 */
+    platformOrder: string[];
+    /** 是否开启「同步到平台」功能（决定新条目归属平台还是 MD） */
+    syncEnabled: boolean;
+}
+
+/**
+ * 自动拉取的依赖注入（单测注入；默认实现见 {@link defaultResolveAutoLikedMergeTargets}）。
+ */
+export interface IAutoLikedMergeHooks {
+    /** 当前时间（毫秒），默认 `Date.now`（测试可注入假时钟） */
+    now?: () => number;
+    /** 节流窗口（毫秒），默认 {@link AUTO_LIKED_MERGE_COOLDOWN_MS} */
+    cooldownMs?: number;
+    /** 解析目标平台；返回 `null` 表示本次跳过（未登录 / 一家未勾选 / 读取失败） */
+    resolveTargets?: () => Promise<IAutoLikedMergeTargets | null>;
+    /** 读本地「我喜欢」完整条目（可异步；必须完整条目，交给合并做去重与写库） */
+    readLocalSongs?: () => IMusic.IMusicItem[] | Promise<IMusic.IMusicItem[]>;
+    /** 真正执行合并（默认 `runLikedMerge`） */
+    merge?: (
+        local: IMusic.IMusicItem[],
+        options: ILikedMergeOptions,
+    ) => Promise<ILikedMergeRunResult>;
+}
+
+/**
+ * **静默**自动拉取一次平台「我喜欢」并合并进本地（启动 / 进入「我喜欢」页的入口）。
+ *
+ * ## 行为约定（与需求逐条对应）
+ *
+ * 1. **节流**：距上次自动触发 < `cooldownMs`（默认 1 分钟）直接跳过 —— 反复进出
+ *    「我喜欢」页只触发一次；启动与进页共用这一个窗口。**只有真要拉取时才占用窗口**，
+ *    未登录 / 一家未勾选不消耗（下次登录后仍能触发）。
+ * 2. **仅登录 + 勾选平台**：默认 `resolveTargets` 读弹窗配置的勾选集合，再与
+ *    `PlatformAuth.getAccounts()` 的 `loggedIn` 交集 —— 未登录平台一个请求都不发。
+ * 3. **静默**：本函数**不弹任何 toast**，失败 / 限流一律吞掉（返回 `null`）。
+ * 4. **与手动互斥**：走 {@link runLikedMerge}，与手动「同步」共享 `inFlightMerge`，
+ *    并发时复用同一轮结果，不会重复打平台。
+ * 5. **只加不删 / 去重**：完全复用 `runLikedMerge` 的 `planLikedMerge` 语义，本函数不改写。
+ *
+ * @param hooks 依赖注入（生产不传）
+ * @returns 合并结果；被节流 / 无目标 / 失败时返回 `null`
+ */
+export async function maybeAutoMergeLiked(
+    hooks: IAutoLikedMergeHooks = {},
+): Promise<ILikedMergeRunResult | null> {
+    const now = hooks.now ?? Date.now;
+    const cooldownMs = hooks.cooldownMs ?? AUTO_LIKED_MERGE_COOLDOWN_MS;
+
+    if (autoMergeRunning) {
+        return null;
+    }
+    if (now() - lastAutoMergeAt < cooldownMs) {
+        return null;
+    }
+
+    const resolveTargets = hooks.resolveTargets ?? defaultResolveAutoLikedMergeTargets;
+    const readLocalSongs = hooks.readLocalSongs ?? defaultReadLocalLikedSongs;
+    const merge =
+        hooks.merge ?? ((local: IMusic.IMusicItem[], options: ILikedMergeOptions) =>
+            runLikedMerge(local, options));
+
+    autoMergeRunning = true;
+    try {
+        const targets = await resolveTargets();
+        if (!targets || (targets.platforms ?? []).length === 0) {
+            return null;
+        }
+        // 真要拉取时才占用节流窗口（避免「没登录时把窗口吃掉、登录后 1 分钟内进页不触发」）
+        lastAutoMergeAt = now();
+        const local = await readLocalSongs();
+        return await merge(Array.isArray(local) ? local : [], {
+            platforms: targets.platforms,
+            platformOrder: targets.platformOrder,
+            syncEnabled: targets.syncEnabled,
+            /**
+             * 自动路径（启动 / 进页）**一律不重排整表**：只做增量置顶，
+             * 保持本地既有顺序（含首轮整体置顶、用户手动拖动）。
+             * 只有「平台♥️歌曲管理」的大范围操作在弹确认后才显式传 `true`。
+             */
+            resetOrder: false,
+        });
+    } catch {
+        // 自动拉取必须静默：任何异常都不冒泡、不提示
+        return null;
+    } finally {
+        autoMergeRunning = false;
+    }
+}
+
+/**
+ * **测试辅助**：重置自动合并的节流 / 重入状态。
+ *
+ * 仅用于单测（生产调用方不要用）；`inFlightMerge` 会在任务结束时自行清空。
+ */
+export function resetAutoLikedMergeState(): void {
+    lastAutoMergeAt = 0;
+    autoMergeRunning = false;
+}
+
+/**
+ * 默认目标解析（**惰性 require**：这些模块在顶层摸 `window` / AppConfig，
+ * `node:test` 里加载会直接炸）。
+ *
+ * @returns 已登录且勾选的平台 + 顺序 + 同步开关；无可用平台时 `null`
+ */
+async function defaultResolveAutoLikedMergeTargets(): Promise<IAutoLikedMergeTargets | null> {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
+    const settingsMod = require("./platform-like-settings") as typeof import("./platform-like-settings");
+    const settings = settingsMod.getPlatformLikeSettingsStore().get();
+    const enabled = (settings.enabled ?? []).filter((key) =>
+        settingsMod.isPullableLikePlatform(key),
+    );
+    if (enabled.length === 0) {
+        return null;
+    }
+    let accounts: IAccount.IPlatformAccount[] = [];
+    try {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
+        const PlatformAuth = require("@shared/platform-auth/renderer")
+            .default as typeof import("@shared/platform-auth/renderer").default;
+        accounts = await PlatformAuth.getAccounts();
+    } catch {
+        // 桥未就绪 / 读取失败：本次跳过（不误报、不消耗窗口）
+        return null;
+    }
+    const loggedIn = new Set<string>(
+        accounts
+            .filter((account) => account?.status === "loggedIn")
+            .map((account) => String(account.platform)),
+    );
+    const platforms = enabled.filter((key) => loggedIn.has(key));
+    if (platforms.length === 0) {
+        return null;
+    }
+    return {
+        platforms,
+        platformOrder: settingsMod.resolvePullPlatformOrder(settings.order),
+        syncEnabled: settingsMod.readPlatformLikeSyncEnabled(),
+    };
+}
+
+/**
+ * 默认读本地「我喜欢」的**完整条目**（用于自动拉取时的去重与整表落库）。
+ *
+ * 不能用 `getAllSheets()[].musicList`：那是 thin refs（只有 `{platform,id}`），
+ * 喂给计划函数会让「同名同歌手」判重失效，落库也会把列表写成一堆空行。
+ *
+ * @returns 完整条目（读不到时空数组）
+ */
+async function defaultReadLocalLikedSongs(): Promise<IMusic.IMusicItem[]> {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-var-requires
+    const MusicSheet = require("@renderer/core/music-sheet")
+        .default as typeof import("@renderer/core/music-sheet").default;
+    const groups = await MusicSheet.frontend.getSheetSongsForMerge([
+        MusicSheet.defaultSheet.id,
+    ]);
+    const group = groups?.[0];
+    return Array.isArray(group?.songs) ? (group.songs as IMusic.IMusicItem[]) : [];
 }

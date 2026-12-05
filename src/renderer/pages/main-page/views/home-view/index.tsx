@@ -81,8 +81,8 @@ const HOME_PLATFORM_MEMORY_KEY = "home:selectedPlatform";
  * 放不下时鼠标停在那一行上用滚轮左右滑动。
  * - 「Folia」切进 Folia 模式（同窗口整屏歌词可视化，尺寸不变）；
  * - 刷歌点了进「刷歌模式」：主进程把窗口变成 2:3 竖屏，整窗换成 `ShuffleView`；
- * - 「每日推荐」走 `loadDailyAll`：登录平台的日推**全量**（跨平台去重）+ 本地候选池补充，
- *   **不截断到 30 首**；点进 `/main/feed/daily` 用的是同一个入口，两处数据一致；
+ * - 「每日推荐」走 `loadDailyAll`：勾选且已登录平台的日推（跨平台去重）+ 本地候选池补充，
+ *   总数按「命中平台数 × 30 + 本地目标数」收口；点进 `/main/feed/daily` 用同一个入口，两处数据一致；
  * - 「热歌 / 新歌」走 `loadFeed`（多平台综合 + 跨平台兜底 + 10 分钟缓存）。
  *
  * 卡片行下面是**平台选择器容器**（`components/PlatformSelector`，取代原「回响」入口卡）：
@@ -273,8 +273,8 @@ export default function HomeView() {
         const feedTasks = FEED_KINDS.map(async (kind) => {
             try {
                 /**
-                 * 「每日推荐」走 `loadDailyAll`：**登录了几个平台就把它们的日推全部取回来**
-                 * （跨平台去重、不截断），再追加本地候选池的推荐。
+                 * 「每日推荐」走 `loadDailyAll`：**勾选且已登录的平台**各取日推
+                 * （跨平台去重，总数按「命中平台数 × 30 + 本地目标数」收口），再追加本地候选池的推荐。
                  *
                  * 历史上这里是 `loadAccountDaily(FEED_SIZE)` —— 按配额硬切成 30 首，
                  * 而点进 `/main/feed/daily` 走的却是公共日推，两处数据源不一致
@@ -490,7 +490,11 @@ export default function HomeView() {
             />
 
             {/* 内容分区：按当前平台选择渲染 MD 本地 / 在线平台模块 */}
-            <AccountCards controller={accountCards} selected={selectedPlatform} />
+            <AccountCards
+                controller={accountCards}
+                selected={selectedPlatform}
+                platform={accountCards.platform}
+            />
         </div>
     );
 }

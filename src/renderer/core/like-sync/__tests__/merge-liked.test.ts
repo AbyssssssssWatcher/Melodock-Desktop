@@ -20,9 +20,16 @@ import type { ILikedSongsPage } from "@shared/platform-adapter/main/types";
 
 import { LIKE_SYNC_PLATFORMS, type LikeSyncPlatform } from "../index";
 import { LIKED_SOURCE_MARKER_KEY } from "../liked-source";
+import { LIKED_TIMELINE_ORDER_MODE } from "../order-liked";
 import {
+    AUTO_LIKED_MERGE_COOLDOWN_MS,
+    maybeAutoMergeLiked,
+    resetAutoLikedMergeState,
     runLikedMerge,
+    type IAutoLikedMergeTargets,
     type ILikedMergeDeps,
+    type ILikedMergeOptions,
+    type ILikedMergeRunResult,
 } from "../merge-liked";
 
 /**
@@ -455,7 +462,7 @@ test("[run] 执行顺序与拼接顺序都按用户拖拽顺序（QQ→网易云
     );
 });
 
-test("[run] 无新增条目时（再同步）仍按用户新顺序重排落库（改顺序生效）", async () => {
+test("[run] 大范围操作（resetOrder:true）无新增条目时仍按用户新顺序重排落库（改顺序生效）", async () => {
     const orderWritten: string[][] = [];
     const base = createDeps({
         wy: () => page([item("wy", "w1", "网易一")]),
@@ -478,17 +485,137 @@ test("[run] 无新增条目时（再同步）仍按用户新顺序重排落库�
 
     const result = await runLikedMerge(
         local,
-        { platforms: ["qishui", "tx", "wy"], platformOrder: ["tx", "wy", "qishui"] },
+        {
+            platforms: ["qishui", "tx", "wy"],
+            platformOrder: ["tx", "wy", "qishui"],
+            // 「平台♥️歌曲管理 → 同步」大范围操作：弹确认后显式要求重置整表排序
+            resetOrder: true,
+        },
         withOrder,
     );
 
     assert.equal(result.plan.toAdd.length, 0, "三首歌都已存在，没有新增");
-    assert.equal(result.reordered, true, "即使没有新增，也必须按新顺序重排落库");
+    assert.equal(result.reordered, true, "resetOrder:true 且无新增时，必须按新顺序重排落库");
     assert.deepEqual(
         orderWritten,
         [["tx:t1", "wy:w1", "qishui:q1"]],
         "整表按用户新顺序落库（QQ→网易云→汽水）",
     );
+});
+
+test("[run] 自动路径（resetOrder 缺省 false）无新增条目时**不重排整表**（不把整表按平台重新分桶）", async () => {
+    /**
+     * 本地顺序是「首轮置顶 + 用户手动拖动」后的形态：新网易歌在最前、其后是用户拖出来的顺序。
+     * 自动同步第二轮（toAdd 为空）绝不能把它按平台重新分桶（否则新网易歌会跑回 wy 桶第一位）。
+     *
+     * ⚠️ 平台侧返回的歌必须与本地**同一批**（同对象引用），否则会被判为新增，测不到「无新增」分支。
+     */
+    const newWy = item("wy", "new", "新网易");
+    const oldWy = item("wy", "old", "旧网易");
+    const qq = item("tx", "t1", "QQ一");
+    const qs = item("qishui", "q1", "汽水一");
+    const local = [newWy, qq, oldWy, qs];
+
+    const orderWritten: string[][] = [];
+    const base = createDeps({
+        wy: () => page([newWy, oldWy]),
+        tx: () => page([qq]),
+        qishui: () => page([qs]),
+    });
+    const withOrder: ILikedMergeDeps = {
+        ...base.deps,
+        writeOrder: async (ordered) => {
+            orderWritten.push(ordered.map((song) => `${song.platform}:${song.id}`));
+        },
+    };
+
+    const result = await runLikedMerge(
+        local,
+        // 自动路径会传 platformOrder，但**不传 resetOrder**（缺省 false）
+        { platforms: ["qishui", "tx", "wy"], platformOrder: ["tx", "wy", "qishui"] },
+        withOrder,
+    );
+
+    assert.equal(result.plan.toAdd.length, 0, "无新增");
+    assert.equal(result.reordered, false, "自动路径（resetOrder 缺省 false）无新增时不得重排整表");
+    assert.deepEqual(orderWritten, [], "不得调用 writeOrder（整表顺序保持本地现状）");
+    assert.equal(result.written, true, "不重排不影响合并成功");
+});
+
+test("[auto] 自动第二轮不重排：maybeAutoMergeLiked 透传 resetOrder:false", async () => {
+    resetAutoLikedMergeState();
+    let capturedOptions: ILikedMergeOptions | null = null;
+    const hooks = {
+        now: () => 5_000_000,
+        cooldownMs: 60_000,
+        resolveTargets: targetsResolver(["wy"]),
+        readLocalSongs: () => [item("wy", "w1", "网易一")],
+        merge: async (
+            _local: IMusic.IMusicItem[],
+            options: ILikedMergeOptions,
+        ): Promise<ILikedMergeRunResult> => {
+            capturedOptions = options;
+            return stubMergeResult();
+        },
+    };
+
+    await maybeAutoMergeLiked(hooks);
+
+    assert.ok(capturedOptions, "自动路径必须调用 merge");
+    assert.equal(
+        (capturedOptions as ILikedMergeOptions).resetOrder,
+        false,
+        "自动路径必须显式传 resetOrder:false（只增量置顶，绝不整表重排）",
+    );
+});
+
+test("[run][置顶] 首轮置顶 + 自动第二轮不重排：位置保持首轮结果（不跑回平台区块第一）", async () => {
+    /**
+     * 模拟用户真实链路：
+     * 1. 首轮：本地为空，平台侧有一首新网易歌 → 走 persistPinnedOrder 整体置顶；
+     * 2. 第二轮（自动，resetOrder 缺省 false）：本地已是合并结果 → toAdd 为空 → 不重排，
+     *    首轮置顶的位置必须保持（不会被 orderLikedItemsByTimeline 按平台分桶）。
+     */
+    const firstWriteOrder: string[][] = [];
+    const firstDeps: ILikedMergeDeps = {
+        ...createDeps({ wy: () => page([item("wy", "new", "新网易")]) }).deps,
+        writeOrder: async (ordered) => {
+            firstWriteOrder.push(ordered.map((song) => `${song.platform}:${song.id}`));
+        },
+    };
+
+    // 首轮：本地已有两条旧的（tx / kg）
+    const localAfterUser = [item("tx", "t1", "旧QQ"), item("kg", "k1", "旧酷狗")];
+    const first = await runLikedMerge(localAfterUser, { platforms: ["wy"] }, firstDeps);
+    assert.equal(first.reordered, true);
+    assert.deepEqual(
+        firstWriteOrder[0],
+        ["wy:new", "tx:t1", "kg:k1"],
+        "首轮：新网易歌整体置顶在旧歌之前",
+    );
+
+    // 第二轮（自动，无新增，不传 resetOrder）：模拟本地已是首轮结果
+    const secondWriteOrder: string[][] = [];
+    const secondDeps: ILikedMergeDeps = {
+        ...createDeps({ wy: () => page([item("wy", "new", "新网易")]) }).deps,
+        writeOrder: async (ordered) => {
+            secondWriteOrder.push(ordered.map((song) => `${song.platform}:${song.id}`));
+        },
+    };
+    const localAfterFirst = [
+        item("wy", "new", "新网易"),
+        item("tx", "t1", "旧QQ"),
+        item("kg", "k1", "旧酷狗"),
+    ];
+    const second = await runLikedMerge(
+        localAfterFirst,
+        { platforms: ["wy"], platformOrder: ["wy", "tx", "kg"] },
+        secondDeps,
+    );
+
+    assert.equal(second.plan.toAdd.length, 0);
+    assert.equal(second.reordered, false, "自动第二轮无新增时不得重排");
+    assert.deepEqual(secondWriteOrder, [], "不得向 writeOrder 落库 → 首轮置顶的位置保持");
 });
 
 test("[run] 单平台拉取异常不影响其它平台，且进入 failedPlatforms（失败可见）", async () => {
@@ -599,5 +726,193 @@ test("[run] QQ / 酷狗在用户拖拽顺序下串行执行，并按同一顺序
         ["kg:k1", "tx:t1"],
         "拼接顺序同样必须按用户设定",
     );
+});
+
+// ---------------------------------------------------------------------------
+// 问题 4：同步进来的歌**本次新增整体置顶**、旧条目相对顺序不变、只加不删
+// ---------------------------------------------------------------------------
+
+/**
+ * 把 `writeOrder` 收到的整表录下来（按 `platform:id`）。
+ *
+ * @param base 假依赖
+ * @returns `{ deps, orderWritten }`
+ */
+function withOrderRecorder(base: ILikedMergeDeps): {
+    deps: ILikedMergeDeps;
+    orderWritten: string[][];
+} {
+    const orderWritten: string[][] = [];
+    return {
+        orderWritten,
+        deps: {
+            ...base,
+            writeOrder: async (ordered) => {
+                orderWritten.push(ordered.map((song) => `${song.platform}:${song.id}`));
+            },
+        },
+    };
+}
+
+test("[run][置顶] 本次 toAdd 整体置顶（跨平台）：新同步的 QQ 歌排在旧网易歌之前", async () => {
+    const base = createDeps({ tx: () => page([item("tx", "t1", "新QQ")]) });
+    const { deps, orderWritten } = withOrderRecorder(base.deps);
+
+    // 本地只有旧的网易歌；平台侧新收藏了一首 QQ 歌
+    const local = [item("wy", "old1", "旧网易1"), item("wy", "old2", "旧网易2")];
+    const result = await runLikedMerge(local, { platforms: ["tx"] }, deps);
+
+    assert.equal(result.written, true);
+    assert.deepEqual(
+        orderWritten,
+        [["tx:t1", "wy:old1", "wy:old2"]],
+        "新同步的 QQ 歌必须整体置顶在旧网易歌之前（旧实现按平台分桶会把它排到旧网易之后）",
+    );
+});
+
+test("[run][置顶] 旧条目保持原相对顺序（不按平台重新分桶，旧歌一条不少）", async () => {
+    const base = createDeps({ wy: () => page([item("wy", "wn", "新网易")]) });
+    const { deps, orderWritten } = withOrderRecorder(base.deps);
+
+    // 旧条目故意跨平台交错：wy → tx → wy，模拟用户拖过的顺序
+    const local = [
+        item("wy", "a", "旧A"),
+        item("tx", "b", "旧B"),
+        item("wy", "c", "旧C"),
+    ];
+    const result = await runLikedMerge(local, { platforms: ["wy"] }, deps);
+
+    assert.equal(result.written, true);
+    assert.deepEqual(
+        orderWritten[0],
+        ["wy:wn", "wy:a", "tx:b", "wy:c"],
+        "新歌置顶后，旧条目 [wy:a, tx:b, wy:c] 的相对顺序原样保留（不按平台分桶）",
+    );
+
+    // 只加不删：整表的键集合 = toAdd ∪ local，旧歌一个都没被丢
+    const keys = new Set(orderWritten[0]);
+    for (const key of ["wy:a", "tx:b", "wy:c", "wy:wn"]) {
+        assert.ok(keys.has(key), `整表必须包含 ${key}（只加不删）`);
+    }
+    assert.equal(orderWritten[0].length, 4, "写库条目数 = 旧 3 条 + 新增 1 条，没有删除");
+});
+
+// ---------------------------------------------------------------------------
+// 问题 4：自动拉取触发 —— 节流 / 仅登录勾选 / 静默 / 与手动互斥
+// ---------------------------------------------------------------------------
+
+/**
+ * 造一个「空合并结果」桩（自动拉取单测用，只关心是否被调用）。
+ *
+ * @returns 结果对象
+ */
+function stubMergeResult(): ILikedMergeRunResult {
+    return {
+        plan: {
+            toAdd: [],
+            existing: [],
+            duplicates: [],
+            failedPlatforms: [],
+            partialPlatforms: [],
+        },
+        submitted: 0,
+        written: true,
+        attemptedPlatforms: [],
+        orderMode: LIKED_TIMELINE_ORDER_MODE,
+        reordered: false,
+    };
+}
+
+/** 造一个「有可用目标」的解析器 */
+function targetsResolver(
+    platforms: string[] = ["wy"],
+): () => Promise<IAutoLikedMergeTargets> {
+    return async () => ({
+        platforms,
+        platformOrder: platforms,
+        syncEnabled: true,
+    });
+}
+
+test("[auto] 1 分钟内重复触发只跑一次（模块级节流）", async () => {
+    resetAutoLikedMergeState();
+    let calls = 0;
+    let clock = 1_000_000;
+    const hooks = {
+        now: () => clock,
+        cooldownMs: 60_000,
+        resolveTargets: targetsResolver(),
+        readLocalSongs: () => [] as IMusic.IMusicItem[],
+        merge: async () => {
+            calls += 1;
+            return stubMergeResult();
+        },
+    };
+
+    assert.ok(await maybeAutoMergeLiked(hooks), "首次触发应执行");
+    assert.equal(calls, 1);
+
+    clock += 30_000; // 30 秒后再触发 → 被节流
+    assert.equal(await maybeAutoMergeLiked(hooks), null);
+    assert.equal(calls, 1, "1 分钟内第二次触发必须被节流，不得再拉取");
+
+    clock += AUTO_LIKED_MERGE_COOLDOWN_MS + 1; // 超过窗口
+    assert.ok(await maybeAutoMergeLiked(hooks), "超过 1 分钟窗口后应可再次触发");
+    assert.equal(calls, 2);
+});
+
+test("[auto] 无可用目标（未登录 / 未勾选）不消耗节流窗口", async () => {
+    resetAutoLikedMergeState();
+    let calls = 0;
+    const clock = 2_000_000;
+    const merge = async () => {
+        calls += 1;
+        return stubMergeResult();
+    };
+
+    // 第一次：没有已登录且勾选的平台 → 跳过、不消耗窗口
+    const first = await maybeAutoMergeLiked({
+        now: () => clock,
+        resolveTargets: async () => null,
+        readLocalSongs: () => [],
+        merge,
+    });
+    assert.equal(first, null);
+    assert.equal(calls, 0);
+
+    // 同一时刻紧接着有目标：仍应能触发（说明上一轮没吃掉窗口）
+    const second = await maybeAutoMergeLiked({
+        now: () => clock,
+        resolveTargets: targetsResolver(),
+        readLocalSongs: () => [],
+        merge,
+    });
+    assert.ok(second);
+    assert.equal(calls, 1);
+});
+
+test("[auto] 只有已登录平台才参与（解析器已过滤），merge 抛异常时静默返回 null", async () => {
+    resetAutoLikedMergeState();
+    const merge = async () => {
+        throw new Error("boom");
+    };
+    const result = await maybeAutoMergeLiked({
+        now: () => 3_000_000,
+        resolveTargets: targetsResolver(["wy", "tx"]),
+        readLocalSongs: () => [],
+        merge,
+    });
+    assert.equal(result, null, "自动拉取失败必须静默（不抛异常）");
+});
+
+test("[auto] 与手动「同步」互斥：并发两次 runLikedMerge 只打一轮平台请求（in-flight 去重）", async () => {
+    const { deps, order } = createDeps({ wy: () => page([item("wy", "1", "晴天")]) });
+
+    const p1 = runLikedMerge([], { platforms: ["wy"] }, deps);
+    const p2 = runLikedMerge([], { platforms: ["wy"] }, deps);
+    const [r1, r2] = await Promise.all([p1, p2]);
+
+    assert.equal(order.length, 1, "并发两次（如自动 + 手动）只允许打一轮平台请求");
+    assert.equal(r1, r2, "后来的调用复用同一份结果，不重复拉取");
 });
 

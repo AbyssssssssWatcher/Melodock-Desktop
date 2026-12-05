@@ -17,17 +17,20 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+    buildDatedSheetTitle,
     buildFeedSourceListId,
     buildToplistSourceListId,
     buildToplistSourceUrl,
     fetchToplistSongs,
     normalizeToplistSubscribePlatform,
+    saveDatedSnapshotAsLocalSheet,
     saveSongsAsLocalSheet,
     saveSongsAsSubscribedSheet,
     TOPLIST_SOURCE_URL_PREFIX,
     type IFetchToplistSongsDeps,
     type ISaveAsApi,
 } from "../save-as";
+import { localPluginName } from "@/common/constant";
 
 /** 造一首最小曲目 */
 function song(id: string): IMusic.IMusicItem {
@@ -54,9 +57,16 @@ interface ICalls {
  *
  * @param options.addSheetId `addSheet` 的返回值（`null` 模拟"新建失败"）
  * @param options.upsertCreated `upsertSubscribedSheet` 返回的 `created`
+ * @param options.existingSheets `getAllSheets` 返回的已有歌单（测同日复用用）
  * @returns API 桩与调用记录
  */
-function createStubApi(options: { addSheetId?: string | null; upsertCreated?: boolean } = {}) {
+function createStubApi(
+    options: {
+        addSheetId?: string | null;
+        upsertCreated?: boolean;
+        existingSheets?: IMusic.IDBMusicSheetItem[];
+    } = {},
+) {
     const calls: ICalls = {
         order: [],
         updatePayload: null,
@@ -66,6 +76,10 @@ function createStubApi(options: { addSheetId?: string | null; upsertCreated?: bo
     const addSheetId = options.addSheetId === undefined ? "new-sheet-id" : options.addSheetId;
 
     const api = {
+        getAllSheets: (): IMusic.IDBMusicSheetItem[] => {
+            calls.order.push("getAllSheets");
+            return options.existingSheets ?? [];
+        },
         addSheet: async (sheetName: string): Promise<IMusic.IMusicSheetItem | undefined> => {
             calls.order.push(`addSheet:${sheetName}`);
             return addSheetId ? ({ id: addSheetId } as IMusic.IMusicSheetItem) : undefined;
@@ -182,6 +196,128 @@ test("saveSongsAsSubscribedSheet：透传源信息并固定 allowEmpty=false", a
     assert.equal(calls.upsertPayload?.songCount, 3);
     assert.equal(calls.upsertPayload?.allowEmpty, false);
     assert.equal((calls.upsertPayload?.musicList as IMusic.IMusicItem[]).length, 3);
+});
+
+/**************************** 每日推荐快照命名 + 同日复用 ****************
+ *
+ * 为什么单独测这一组：
+ * - 「收藏每日推荐」的标题必须带**本地日期**，否则跨天快照会堆成同名歌单；
+ * - 同一天重复点收藏必须**复用同名歌单并整份刷新**，不能越点越多；
+ * - 只按 `(title, platform, type)` 精确匹配 —— 订阅 / 聚合 / 我喜欢同名也不该被覆盖。
+ */
+
+/** 造一张歌单（默认本地收藏形态） */
+function makeSheet(
+    id: string,
+    title: string,
+    overrides: Partial<IMusic.IDBMusicSheetItem> = {},
+): IMusic.IDBMusicSheetItem {
+    return {
+        id,
+        title,
+        platform: localPluginName,
+        type: "local",
+        musicList: [],
+        ...overrides,
+    } as IMusic.IDBMusicSheetItem;
+}
+
+test("buildDatedSheetTitle：生成「base(YYYY-MM-DD)」，空日期不留下空括号", () => {
+    assert.equal(buildDatedSheetTitle("每日推荐", "2026-12-05"), "每日推荐(2026-12-05)");
+    assert.equal(buildDatedSheetTitle("每日推荐", ""), "每日推荐");
+    assert.equal(buildDatedSheetTitle("每日推荐", "   "), "每日推荐");
+    // base 原样保留（不做 trim 以外的改写），这是纯拼接函数
+    assert.equal(buildDatedSheetTitle("前缀", "2026-01-02"), "前缀(2026-01-02)");
+});
+
+test("saveDatedSnapshotAsLocalSheet：命中同名本地歌单时复用并整份刷新（不新建）", async () => {
+    const existing = makeSheet("daily-1", "每日推荐(2026-12-05)");
+    const { api, calls } = createStubApi({ existingSheets: [existing] });
+
+    const result = await saveDatedSnapshotAsLocalSheet(
+        {
+            title: "每日推荐(2026-12-05)",
+            cover: "cover.jpg",
+            description: "wy,tx",
+            songs: [song("1"), song("2")],
+        },
+        api,
+    );
+
+    assert.deepEqual(result, { id: "daily-1", reused: true });
+    assert.deepEqual(
+        calls.order,
+        ["getAllSheets", "updateSheet", "replaceSheetMusicList"],
+        "复用路径不能调 addSheet（否则会多出一张同名歌单）",
+    );
+    assert.deepEqual(calls.updatePayload, { artwork: "cover.jpg", description: "wy,tx" });
+    assert.deepEqual(
+        calls.replaceList?.map((item) => item.id),
+        ["1", "2"],
+        "整份刷新：写库的曲目就是当前快照",
+    );
+});
+
+test("saveDatedSnapshotAsLocalSheet：未命中时走新建流程并返回 reused=false", async () => {
+    const { api, calls } = createStubApi();
+
+    const result = await saveDatedSnapshotAsLocalSheet(
+        {
+            title: "每日推荐(2026-12-05)",
+            cover: "cover.jpg",
+            description: "wy",
+            songs: [song("1")],
+        },
+        api,
+    );
+
+    assert.deepEqual(result, { id: "new-sheet-id", reused: false });
+    assert.deepEqual(calls.order, [
+        "getAllSheets",
+        "addSheet:每日推荐(2026-12-05)",
+        "updateSheet",
+        "replaceSheetMusicList",
+    ]);
+});
+
+test("saveDatedSnapshotAsLocalSheet：同名但不是本地收藏（在线平台 / 订阅类型）不复用", async () => {
+    const existingSheets = [
+        // 同名但平台是在线平台
+        makeSheet("online-1", "每日推荐(2026-12-05)", { platform: "wy", type: "local" }),
+        // 同名、本地平台，但类型是订阅
+        makeSheet("sub-1", "每日推荐(2026-12-05)", { type: "subscribed" }),
+    ];
+    const { api, calls } = createStubApi({ existingSheets });
+
+    const result = await saveDatedSnapshotAsLocalSheet(
+        { title: "每日推荐(2026-12-05)", songs: [song("9")] },
+        api,
+    );
+
+    assert.deepEqual(result, { id: "new-sheet-id", reused: false });
+    assert.deepEqual(calls.order, [
+        "getAllSheets",
+        "addSheet:每日推荐(2026-12-05)",
+        "updateSheet",
+        "replaceSheetMusicList",
+    ]);
+});
+
+test("saveDatedSnapshotAsLocalSheet：多张同名本地歌单时复用第一张（结果稳定）", async () => {
+    const existingSheets = [
+        makeSheet("first", "每日推荐(2026-12-05)"),
+        makeSheet("second", "每日推荐(2026-12-05)"),
+    ];
+    const { api, calls } = createStubApi({ existingSheets });
+
+    const result = await saveDatedSnapshotAsLocalSheet(
+        { title: "每日推荐(2026-12-05)", songs: [song("1")] },
+        api,
+    );
+
+    assert.equal(result.id, "first");
+    assert.equal(result.reused, true);
+    assert.equal(calls.order.includes("addSheet:每日推荐(2026-12-05)"), false);
 });
 
 test("buildFeedSourceListId：去重键只到栏目粒度（feed:<kind>）", () => {

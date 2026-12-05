@@ -13,6 +13,7 @@
  * | `setSongLiked` | ✅ | 包 `like_song`（系统红心歌单） |
  * | `getArtistDetail` / `getArtistSongs` / `getArtistAlbums` | ✅ | 包 `artist_detail` / `artist_songs` / `artist_albums` |
  * | `getAccountFeed` | ✅ **全 5 分类中除 `daily` 外** | `liked_songs` / `user_playlists` / `recommendations` + `home_module`+`ai_playlist_detail` / `personal_fm`（`daily` 平台没有 → `available:false`） |
+ * | `getAccountDailyRecommend` | ✅ | 「潮趣日推」（`home_module{moduleId:1}` 卡片 → `ai_playlist_detail.musicList`，匿名可读） |
  * | `getAccountAlbums` / `getAlbumDetail` | ✅ | 包 `user_albums` / `album_detail` + `album_tracks` |
  * | `parseSheet`（链接解析） | ❌ `WJ-2004` | 波点的分享链接格式没有官方文档，**不猜** |
  * | 播放取址 / 歌词 | ❌ | 走 A1 取数链路，适配器不开第二条路（桥也没放行 `audio`/`lyrics`） |
@@ -73,12 +74,15 @@ export const BODIAN_LIKED_DEFAULT_LIMIT = 30000;
 const BODIAN_DISCOVER_MODULE_ID = 1;
 
 /**
- * 一次最多为「为你推荐」读几张详情。
+ * 一次最多为「为你推荐」读几张详情（回退按 `detail.title` 匹配时）。
  *
- * `home_module` 可能给十几张卡，每张都要一个 `ai_playlist_detail` 请求；
- * 20 张足够铺满一栏，也不会把账号打进频控。
+ * `home_module` 可能给十几张卡，每张都要一个 `ai_playlist_detail` 请求。U6 起做了两点收口：
+ * 1. **命中即 break**（见 `getAccountDailyRecommend`），命中后不再继续拉后续卡片；
+ * 2. **同一天按天缓存已解析的 index**，当天后续调用直接复用、跳过扫描。
+ * 因此扫描只发生在「当天第一次 + `card.title` 未命中」时，8 张足以覆盖常见 Discover 卡片，
+ * 又避免一次打二十个详情请求触发波点频控（真机是否频控仍需观察）。
  */
-const BODIAN_DISCOVER_MAX_CARDS = 20;
+const BODIAN_DISCOVER_MAX_CARDS = 8;
 
 /** 安全取对象 */
 function asRecord(value: unknown): Record<string, unknown> {
@@ -294,6 +298,82 @@ export function mapBodianDiscoverSheet(
         ...(description ? { description } : {}),
         ...(songs.length ? { songCount: songs.length } : {}),
     };
+}
+
+/**
+ * 「潮趣日推」标题的宽松匹配：忽略空白，包含「潮趣日推」即可。
+ *
+ * `pickChaoquDailyIndex` 与 `getAccountDailyRecommend` 的回退匹配共用这一处判定，
+ * 避免两处各写一份正则/包含逻辑而漂移。
+ *
+ * @param value 待判定的标题
+ */
+function isChaoquTitle(value: unknown): boolean {
+    return typeof value === "string" && value.replace(/\s+/g, "").includes("潮趣日推");
+}
+
+/**
+ * 本地「今天」的日期键（`YYYY-MM-DD`，本地时区）。
+ *
+ * 用于「潮趣日推」index 的按天缓存：`ai_playlist_detail.index` 跨天不保证仍指向同一张卡
+ * （见 U6 调研风险 #4），故只在同一天内复用、跨天重新扫描。
+ *
+ * @param now 当前时间（默认真实时间，便于单测注入）
+ */
+function localDayKey(now: Date = new Date()): string {
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, "0");
+    const day = String(now.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+}
+
+/**
+ * 从 `home_module { moduleId: 1 }` 的 `songList` 卡片里，定位「潮趣日推」那张卡的 `index`。
+ *
+ * 匹配口径（两个阶段，均宽松「标题包含『潮趣日推』」，忽略空白）：
+ * 1. 先看卡片自带的 `card.title`（命中即**零额外详情请求**）；
+ * 2. 命中不了时，再用已取到的 `detailsMap`（`index → ai_playlist_detail` 返回体）
+ *    比对 `detail.title`。
+ *
+ * **不写死 index 0**：卡片顺序可能随服务端调整（见 U6 调研文档）。
+ *
+ * @param cards `home_module` 的 `songList`
+ * @param detailsMap `index → ai_playlist_detail 返回体（或 null）`；为空 Map 时只做阶段 1
+ * @returns 命中的卡片 `index`；找不到返回 `null`
+ */
+export function pickChaoquDailyIndex(
+    cards: readonly unknown[],
+    detailsMap: ReadonlyMap<number, Record<string, unknown> | null>,
+): number | null {
+    const indexes: number[] = [];
+    for (const raw of cards ?? []) {
+        const index = Number(asRecord(raw).id);
+        if (Number.isInteger(index) && index >= 0) {
+            indexes.push(index);
+        }
+    }
+
+    // 阶段 1：卡片自带 title
+    for (const raw of cards ?? []) {
+        const card = asRecord(raw);
+        const index = Number(card.id);
+        if (!Number.isInteger(index) || index < 0) {
+            continue;
+        }
+        if (isChaoquTitle(card.title)) {
+            return index;
+        }
+    }
+
+    // 阶段 2：回退比对 detail.title
+    for (const index of indexes) {
+        const detail = detailsMap.get(index);
+        if (detail && isChaoquTitle(detail.title)) {
+            return index;
+        }
+    }
+
+    return null;
 }
 
 /**
@@ -525,6 +605,15 @@ export function createBodianAdapter(deps: IAdapterDeps = {}): IPlatformAdapter {
         }
         return { songs, whole: false, kind: "ok" };
     }
+
+    /**
+     * 「潮趣日推」卡片 index 的**进程内按天缓存**（每个适配器实例一份）。
+     *
+     * 生产里适配器是单例，等价于「进程级」；单测每次 `createBodianAdapter` 得到全新实例，
+     * 缓存天然隔离，不会跨用例串味。`index` 语义随 `home_module` 现取、跨天可能变，
+     * 故只在同一天内复用（见 {@link localDayKey}）。
+     */
+    let chaoquDailyIndexCache: { day: string; index: number } | null = null;
 
     return {
         platform: "bodian",
@@ -991,8 +1080,130 @@ export function createBodianAdapter(deps: IAdapterDeps = {}): IPlatformAdapter {
                 }
             }
 
-            // daily：波点没有账号日推接口（日推由 MD 自己的 daily 聚合负责），不编数据
+            // daily：`getAccountFeed('daily')` 仍 unavailable —— 5 分类 feed 不编日推数据。
+            // 「潮趣日推」改由下方独立的 `getAccountDailyRecommend` 提供（供 MD 每日推荐聚合），
+            // 两者互不影响：Folia 的 5 分类探索仍不显示波点 daily。
             return unavailable("song");
+        },
+
+        /**
+         * **波点「潮趣日推」= Discover 里的每日日推卡**（供 MD「每日推荐」聚合使用）。
+         *
+         * ## 数据来源（全程只读，不新增白名单操作）
+         * `home_module { moduleId: 1 }` 的 `songList` 卡片 → 命中标题含「潮趣日推」的那张卡
+         * 的 `id`（即 `ai_playlist_detail` 的 `index`）→ 该详情 `detail.musicList`。
+         * `home_module` / `ai_playlist_detail` 均已在 `BODIAN_ALLOWED_OPERATIONS` 里。
+         *
+         * ## 匹配口径（不写死 index 0）
+         * 1. 优先 `card.title` 命中（零额外详情请求）；
+         * 2. 同一天已解析过 index → 直接复用、跳过扫描（按天缓存，见 {@link localDayKey}）；
+         * 3. 否则逐张 `ai_playlist_detail` 比对 `detail.title`，**命中即 break 返回**
+         *    （不再收集完全部再选）；受 {@link BODIAN_DISCOVER_MAX_CARDS} 保护请求量。
+         *    命中判定见 {@link isChaoquTitle}（与 {@link pickChaoquDailyIndex} 同源）。
+         *
+         * ## 三态约定
+         * 匿名可读（`needLogin:false`）；失败 / 找不到 → `[]`（**不编数据、永不抛异常**）。
+         *
+         * @param limit 条数上限（钳到 `[1,100]`）
+         * @returns 潮趣日推歌曲（`mapBodianSong` 映射后 `slice(0, limit)`）；失败为 `[]`
+         */
+        async getAccountDailyRecommend(limit = 30): Promise<IRemoteSong[]> {
+            const safeLimit = Math.max(1, Math.min(100, Math.floor(Number(limit) || 30)));
+            const bridge = bridgeOf();
+            if (!bridge) {
+                return [];
+            }
+            try {
+                const module = await bridge.request<Record<string, unknown>>("home_module", {
+                    moduleId: BODIAN_DISCOVER_MODULE_ID,
+                });
+                if (!module.ok) {
+                    return [];
+                }
+                const cardsRaw = asRecord(module.data).songList;
+                const cards = Array.isArray(cardsRaw) ? (cardsRaw as unknown[]) : [];
+                if (!cards.length) {
+                    return [];
+                }
+
+                const today = localDayKey();
+                let index: number | null = null;
+                let detail: Record<string, unknown> | null = null;
+
+                // 阶段 1：card.title 命中（零额外详情请求找 index）
+                const titleHit = pickChaoquDailyIndex(cards, new Map());
+                if (titleHit !== null) {
+                    const res = await bridge.request<Record<string, unknown>>(
+                        "ai_playlist_detail",
+                        { index: titleHit },
+                    );
+                    if (res.ok) {
+                        index = titleHit;
+                        detail = asRecord(res.data);
+                    }
+                }
+
+                // 阶段 2：同一天已解析过 index → 直接复用，跳过逐张扫描
+                if (
+                    index === null &&
+                    chaoquDailyIndexCache &&
+                    chaoquDailyIndexCache.day === today
+                ) {
+                    const cachedIndex = chaoquDailyIndexCache.index;
+                    // index 语义随 home_module 现取，需确认该卡仍在本轮列表里
+                    const stillThere = cards.some(
+                        (raw) => Number(asRecord(raw).id) === cachedIndex,
+                    );
+                    if (stillThere) {
+                        const res = await bridge.request<Record<string, unknown>>(
+                            "ai_playlist_detail",
+                            { index: cachedIndex },
+                        );
+                        if (res.ok) {
+                            index = cachedIndex;
+                            detail = asRecord(res.data);
+                        }
+                    }
+                }
+
+                // 阶段 3：逐张拉详情按 detail.title 回退匹配 —— 命中即 break，不再收集全部
+                if (index === null) {
+                    const cap = Math.min(cards.length, BODIAN_DISCOVER_MAX_CARDS);
+                    for (let position = 0; position < cap; position += 1) {
+                        const card = asRecord(cards[position]);
+                        const cardIndex = Number(card.id);
+                        if (!Number.isInteger(cardIndex) || cardIndex < 0) {
+                            continue;
+                        }
+                        const res = await bridge.request<Record<string, unknown>>(
+                            "ai_playlist_detail",
+                            { index: cardIndex },
+                        );
+                        const found = res.ok ? asRecord(res.data) : null;
+                        if (found && isChaoquTitle(found.title)) {
+                            index = cardIndex;
+                            detail = found;
+                            break;
+                        }
+                    }
+                }
+
+                if (index === null || !detail) {
+                    return [];
+                }
+                // 记录当天已解析的 index，供同日后续调用跳过扫描
+                chaoquDailyIndexCache = { day: today, index };
+                const rows = Array.isArray(detail.musicList) ? (detail.musicList as unknown[]) : [];
+                return rows
+                    .map((row) => mapBodianSong(row))
+                    .filter((song): song is IRemoteSong => Boolean(song))
+                    .slice(0, safeLimit);
+            } catch (error) {
+                deps.logger?.warn("bodian 潮趣日推读取异常", {
+                    kind: error instanceof Error ? error.name : "object",
+                });
+                return [];
+            }
         },
 
         /**

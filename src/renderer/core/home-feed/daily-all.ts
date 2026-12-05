@@ -42,7 +42,8 @@
  * - 去重走 `dedupeBySongIdentity`（**跨平台同曲合并**，键 = 歌名|歌手|专辑，专辑缺失用时长兜底）。
  *   ⚠️ 不能沿用 `merge.ts` 的 `dedupeByNormKey`：那套键带 `platform`，跨平台的同一首歌会
  *   留下两条 —— 用户明确要求「要去重」。
- * - 代表项优先保留**登录平台里靠前**的那一条（`preferPlatforms`），条数不变。
+ * - 代表项**按固定基线顺序**（wy → tx → kg → bodian）保留（`preferPlatforms`），
+ *   不随用户在设置页的勾选顺序漂移（见 {@link orderDailyPlatformsByBaseline}），条数不变。
  *
  * ## 「本地计算维护的歌单推荐」按什么口径实现
  *
@@ -66,7 +67,7 @@ import {
     getSongIdentity,
 } from "@renderer/core/music-sheet/aggregate-dedupe";
 import { songKeyOf } from "@renderer/core/recommend/keys";
-import { collectResultPlatforms, type FeedKind, type IFeedResult } from "./merge";
+import { collectResultPlatforms, collectSongPlatforms, type FeedKind, type IFeedResult } from "./merge";
 import type { FeedPlatform } from "./platforms";
 import type { IAccountDailyResult } from "./account-daily";
 
@@ -94,17 +95,51 @@ const PLATFORM_DAILY_LIMIT = 30;
  */
 const PLATFORM_DAILY_FETCH_LIMIT = 40;
 
-/** 登录账号后，本地候选池补充的条数（规则 6） */
-const LOCAL_POOL_SIZE_LOGGED_IN = 10;
+/**
+ * 登录账号后本地候选池补充条数的**默认值**（规则 6）。
+ *
+ * 实际值读配置 `recommend.dailyLocalCount`（默认 30，见 {@link DEFAULT_DAILY_LOCAL_COUNT}），
+ * 这里只是「配置缺失 / 非法」时的兜底。未登录时仍固定用 {@link LOCAL_POOL_SIZE_GUEST}。
+ */
+const DEFAULT_DAILY_LOCAL_COUNT = 30;
+
+/**
+ * 有账号日推能力的平台白名单（`["wy","tx","kg","bodian"]`）。
+ *
+ * ⚠️ 这与 {@link SUPPORTED_PLATFORMS} / `FEED_PLATFORMS`（有公共 `getFeed` 能力，
+ * 只有 wy/tx/kg）**不是一回事**：波点没有 `getFeed`，但有
+ * `getAccountDailyRecommend`（「潮趣日推」），所以进本清单；汽水（qishui）没有日推端点，故不列。
+ *
+ * 本常量是「每日推荐平台」**唯一的能力来源**：设置页可选项（`PlayMusic` 直接 import 复用）、
+ * 请求侧的 {@link resolveDailySources} 校验都以它为准 —— 不再在别处另写一份字面量。
+ */
+export const DAILY_SOURCE_PLATFORMS: readonly string[] = ["wy", "tx", "kg", "bodian"];
+
+/**
+ * 「MD 自有推荐」在来源配置里的 key（本地候选池，**不是**一个在线平台）。
+ *
+ * 与平台来源并列出现在「来源」窗口里：勾选 = 往日推尾部补本地池推荐，
+ * 取消勾选 = 一首本地池都不补。取这个字面量而不是复用 `LIKE_SOURCE_MD`：
+ * 后者属于「我喜欢」平台列的取值体系，两处语义不同，不要互相引用。
+ */
+export const DAILY_SOURCE_MD = "md";
+
+/**
+ * 每日推荐来源的**默认**平台集合（配置缺失 / 非法时回落到它）。
+ *
+ * 与 {@link DAILY_SOURCE_PLATFORMS} 语义不同：那个是「能做日推的平台白名单」，
+ * 这个是「默认拉哪些来源」。默认 = 白名单四家 + MD 全开。
+ */
+export const DEFAULT_DAILY_SOURCES: readonly string[] = [
+    ...DAILY_SOURCE_PLATFORMS,
+    DAILY_SOURCE_MD,
+];
 
 /** 未登录时只用本地推荐池，最多 30 首（规则 3） */
 const LOCAL_POOL_SIZE_GUEST = 30;
 
 /** 首次使用（无账号 + 无本地池）时，每个平台热榜取前多少首（规则 4） */
 const HOT_FALLBACK_PER_PLATFORM = 10;
-
-/** 日推总上限：3 平台 × 30 + 本地 10 = 100（规则 7） */
-const DAILY_TOTAL_LIMIT = 100;
 
 /** 公共 feed 兜底时的请求条数（`loadFeed` 的上限同样是 100） */
 const PUBLIC_FEED_LIMIT = 100;
@@ -126,6 +161,21 @@ export interface IDailyAllResult extends IAccountDailyResult {
     localCount: number;
     /** 本地兜底用了热歌 */
     usedHotFallback: boolean;
+    /**
+     * 每日推荐**实际来源平台**（按 `songs` 真实平台统计，含波点等非 feed 平台）。
+     *
+     * 与 `platforms`（只含 `FEED_PLATFORMS`：wy/tx/kg）不同：每日推荐可能含波点歌，
+     * 副标题必须如实显示「波点」，不能用 `formatFeedSource` 的三家空兜底糊弄。
+     */
+    sourcePlatforms: string[];
+    /**
+     * 本次**实际贡献了歌曲**的来源（按用户勾选顺序；平台 key 或 `md`）。
+     *
+     * 收藏到本地时的歌单简介「来源 xx、xx 平台」用它 —— 与 `sourcePlatforms`
+     * 的区别：那个按**歌曲自身平台**统计（MD 本地池的歌会带着它原来的平台），
+     * 这个按**用户勾选的来源**统计，MD 池出歌时才会出现 `md`。
+     */
+    sources: string[];
 }
 
 /** 本地资料计数（`hasLocalLibrary` 的输入） */
@@ -483,6 +533,189 @@ async function readQqApiDaily(limit: number): Promise<IMusic.IMusicItem[]> {
 }
 
 /**
+ * 每日推荐相关配置（从 `recommend.*` 读，见 {@link IDailyAllDeps.getConfig}）。
+ */
+export interface IDailyAllConfig {
+    /** 要从哪些平台拉账号日推（与已登录平台取交集后生效） */
+    dailySources: string[];
+    /** 登录态下补充的 MD 自有日推条数（默认 30） */
+    dailyLocalCount: number;
+}
+
+/**
+ * 平台来源勾选与已登录平台的交集结果（纯函数可单测）。
+ */
+export interface IDailySourceSelection {
+    /** 最终要请求日推的平台（按 `dailySources` 顺序；已在登录集合内） */
+    platforms: string[];
+    /** 是否勾选了 MD 自有推荐（本地候选池）；勾选才补本地池 */
+    mdSelected: boolean;
+    /**
+     * 本次**实际可用**来源的顺序（平台 + `md`，按配置里的勾选顺序）。
+     *
+     * 歌曲按这个顺序分块拼接 —— 用户在「来源」窗口里拖出来的顺序就是列表顺序。
+     */
+    order: string[];
+    /** `dailySources` 里无效的 key（未知平台 / 无日推能力），会被计数告警并忽略 */
+    invalidKeys: string[];
+    /** `dailySources` 里合法但当前未登录的平台（静默跳过，不算无效） */
+    notLoggedInKeys: string[];
+}
+
+/**
+ * 把「用户勾选的每日推荐来源」与「已登录平台」取交集（纯函数，单测覆盖）。
+ *
+ * 口径（遵守「禁止静默修正」）：
+ * - `md`（本地候选池）不是平台：**不需要登录**，勾了就进 `order`、不进 `platforms`；
+ * - 未知 / 无日推能力的 key → 记入 `invalidKeys`（由调用方计数 + 告警），**不请求**；
+ * - 合法但未登录的平台 → 记入 `notLoggedInKeys`（正常的「没登录」跳过，不告警）；
+ * - 其余（合法且已登录）→ 按 `dailySources` 顺序进入 `platforms`；
+ * - 重复 key 只算一次。
+ *
+ * @param sources 配置里的 `recommend.dailySources`
+ * @param loggedInPlatforms 当前已登录的平台 key
+ * @returns 交集结果
+ *
+ * @example
+ * resolveDailySources(["wy", "qishui", "tx"], ["wy", "tx"]).platforms // ["wy", "tx"]
+ * resolveDailySources(["wy", "qishui"], ["wy"]).invalidKeys          // ["qishui"]
+ * resolveDailySources(["wy", "kg"], ["wy"]).notLoggedInKeys           // ["kg"]
+ * resolveDailySources(["md", "wy"], ["wy"]).order                     // ["md", "wy"]
+ */
+export function resolveDailySources(
+    sources: readonly string[] | null | undefined,
+    loggedInPlatforms: readonly string[] | null | undefined,
+): IDailySourceSelection {
+    const known = new Set(DAILY_SOURCE_PLATFORMS);
+    const loggedIn = new Set(loggedInPlatforms ?? []);
+    const platforms: string[] = [];
+    const order: string[] = [];
+    const invalidKeys: string[] = [];
+    const notLoggedInKeys: string[] = [];
+    const seen = new Set<string>();
+    let mdSelected = false;
+
+    for (const raw of sources ?? []) {
+        const key = typeof raw === "string" ? raw.trim() : "";
+        if (!key || seen.has(key)) {
+            continue;
+        }
+        seen.add(key);
+        if (key === DAILY_SOURCE_MD) {
+            // 本地候选池：不看登录态，勾了就参与拼接
+            mdSelected = true;
+            order.push(key);
+            continue;
+        }
+        if (!known.has(key)) {
+            // 未知 / 无日推能力：计数告警，绝不静默当 0
+            invalidKeys.push(key);
+            continue;
+        }
+        if (!loggedIn.has(key)) {
+            // 合法但未登录：正常跳过（不是「无效」）
+            notLoggedInKeys.push(key);
+            continue;
+        }
+        platforms.push(key);
+        order.push(key);
+    }
+
+    return { platforms, mdSelected, order, invalidKeys, notLoggedInKeys };
+}
+
+/**
+ * 按来源顺序把「平台日推」与「MD 本地池」分块拼成最终列表（纯函数，单测覆盖）。
+ *
+ * 为什么要分块而不是直接 `songs.push(...mdSongs)`：用户在「来源」窗口里能拖动顺序，
+ * MD 可能被拖到某两个平台中间 —— 拼在尾部就等于「拖了没反应」。
+ *
+ * 平台块内部保持取数后的原顺序（各平台结果原样拼接，不交织）。
+ *
+ * @param order 本次可用来源的顺序（`resolveDailySources().order`）
+ * @param platformSongs 平台日推（已去重 / 已按平台截断）
+ * @param mdSongs MD 本地池（已对平台日推去过重）
+ * @returns 按 `order` 分块拼接后的列表；`order` 里没有的平台按原顺序附在末尾（绝不丢歌）
+ */
+export function assembleDailySongs(
+    order: readonly string[] | null | undefined,
+    platformSongs: readonly IMusic.IMusicItem[] | null | undefined,
+    mdSongs: readonly IMusic.IMusicItem[] | null | undefined,
+): IMusic.IMusicItem[] {
+    const byPlatform = new Map<string, IMusic.IMusicItem[]>();
+    for (const song of platformSongs ?? []) {
+        if (!song) {
+            continue;
+        }
+        const key = typeof song.platform === "string" ? song.platform : "";
+        const bucket = byPlatform.get(key);
+        if (bucket) {
+            bucket.push(song);
+        } else {
+            byPlatform.set(key, [song]);
+        }
+    }
+
+    const result: IMusic.IMusicItem[] = [];
+    const placed = new Set<string>();
+    for (const key of order ?? []) {
+        if (key === DAILY_SOURCE_MD) {
+            result.push(...(mdSongs ?? []));
+            continue;
+        }
+        const bucket = byPlatform.get(key);
+        if (bucket?.length) {
+            result.push(...bucket);
+            placed.add(key);
+        }
+    }
+
+    // 兜底：公共日推兜底等场景可能带来 order 之外的平台，按原顺序附后（不能丢歌）
+    // 注意不能「推一首就标记该平台已放置」—— 那样同平台的其余歌曲会被整段丢掉。
+    const trailing: IMusic.IMusicItem[] = [];
+    for (const song of platformSongs ?? []) {
+        if (!song) {
+            continue;
+        }
+        const key = typeof song.platform === "string" ? song.platform : "";
+        if (placed.has(key)) {
+            continue;
+        }
+        trailing.push(song);
+    }
+    result.push(...trailing);
+
+    return result;
+}
+
+/**
+ * 把平台列表归一为**固定基线顺序**（`wy → tx → kg → bodian`），其余平台按原顺序附在末尾。
+ *
+ * 用途：跨平台同曲去重的「保留哪一条」应当稳定 —— 不能因为用户在设置页勾选顺序不同，
+ * 同一首歌这次保留 tx、下次保留 wy。因此传给 `dedupeBySongIdentity` 的 `preferPlatforms`
+ * 一律取本函数的结果（而不是 `dailySources` 的勾选顺序）。
+ *
+ * @param platforms 待归一的平台（通常是「勾选 ∩ 已登录」的交集）
+ * @returns 新数组（基线在前，其余按原顺序）
+ */
+export function orderDailyPlatformsByBaseline(platforms: readonly string[]): string[] {
+    const remaining = new Set(platforms);
+    const ordered: string[] = [];
+    for (const key of DAILY_SOURCE_PLATFORMS) {
+        if (remaining.delete(key)) {
+            ordered.push(key);
+        }
+    }
+    // 理论上不会有多余平台（platforms 已由 resolveDailySources 白名单过滤），兜底按原顺序附后
+    for (const key of platforms) {
+        if (remaining.delete(key)) {
+            ordered.push(key);
+        }
+    }
+    return ordered;
+}
+
+/**
  * 每日推荐全量取数的运行时依赖。
  *
  * 全部可注入，单测不连 Dexie / 不连网络。
@@ -511,6 +744,13 @@ export interface IDailyAllDeps {
     getFavoriteIdentities: () => Promise<ReadonlySet<string>>;
     /** 当前时间戳（便于测缓存 TTL） */
     now?: () => number;
+    /**
+     * 读每日推荐配置（`recommend.dailySources` / `recommend.dailyLocalCount`）。
+     *
+     * 可选注入：不注入时按默认（四家平台 + MD 全开、本地 30）处理，便于老用例零改动。
+     * 生产实现惰性 require `app-config`，绝不抛异常。
+     */
+    getConfig?: () => IDailyAllConfig;
 }
 
 /** 生产环境的依赖实现（所有重依赖都在函数体内惰性加载） */
@@ -523,7 +763,7 @@ const defaultDeps: IDailyAllDeps = {
         const accounts = await PlatformAuth.getAccounts();
         const platforms: string[] = [];
         for (const account of accounts ?? []) {
-            // 只认「真的登录着」的账号：`status` 有 loggedIn / expired / none 三态
+            // 只认「真的登录着」的账号：`status` 有 guest / loggedIn / expired 三态
             if (account?.status !== "loggedIn") {
                 continue;
             }
@@ -578,7 +818,59 @@ const defaultDeps: IDailyAllDeps = {
     },
     hasLocal: async () => hasLocalLibrary(await readLocalLibraryStats()),
     getFavoriteIdentities: readFavoriteIdentities,
+    getConfig: () => readDailyConfig(),
 };
+
+/**
+ * 读取每日推荐配置（生产实现，惰性 require `app-config`，**绝不抛异常**）。
+ *
+ * 读不到 / 字段缺失 / 非法时回落到默认（四家平台 + MD 全开、本地 30）：
+ * 首页宁可多取几家，也不能因为一次读配置失败整张卡空掉。
+ *
+ * @returns 归一后的配置
+ */
+export function readDailyConfig(): IDailyAllConfig {
+    let sources: readonly string[] = DEFAULT_DAILY_SOURCES;
+    let count = DEFAULT_DAILY_LOCAL_COUNT;
+    try {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { default: AppConfig } = require("@shared/app-config/renderer") as {
+            default: typeof import("@shared/app-config/renderer").default;
+        };
+        const rawSources = AppConfig.getConfig("recommend.dailySources");
+        if (Array.isArray(rawSources)) {
+            const cleaned = rawSources.filter((key): key is string => typeof key === "string");
+            if (cleaned.length === 0) {
+                // 空数组不是「一个都不拉」：UI 保证至少勾一个，空配置只可能是脏数据
+                console.warn(
+                    "[warn] recommend.dailySources 是空数组，已回落到默认来源：" +
+                        `回落默认=${JSON.stringify(DEFAULT_DAILY_SOURCES)}`,
+                );
+            } else {
+                sources = cleaned;
+            }
+        } else if (rawSources !== undefined && rawSources !== null) {
+            // 非法配置不静默：非 null/undefined 却不是数组 → 告警 + 回落默认（点出实际值与回退值）
+            console.warn(
+                "[warn] recommend.dailySources 不是数组，已忽略并使用默认来源：" +
+                    `实际值=${JSON.stringify(rawSources)}，回落默认=${JSON.stringify(DEFAULT_DAILY_SOURCES)}`,
+            );
+        }
+        const rawCount = AppConfig.getConfig("recommend.dailyLocalCount");
+        if (typeof rawCount === "number" && Number.isFinite(rawCount) && rawCount >= 0) {
+            count = Math.floor(rawCount);
+        } else if (rawCount !== undefined && rawCount !== null) {
+            // 非法配置不静默：非数字 / 负数 / 非有限 → 告警 + 回落 30（点出实际值与回退值）
+            console.warn(
+                "[warn] recommend.dailyLocalCount 不是合法的非负数字，已忽略并回落默认：" +
+                    `实际值=${JSON.stringify(rawCount)}，回落默认=${DEFAULT_DAILY_LOCAL_COUNT}`,
+            );
+        }
+    } catch (error) {
+        console.warn("[home-feed] 读取每日推荐配置失败（按默认处理）", error);
+    }
+    return { dailySources: [...sources], dailyLocalCount: count };
+}
 
 /** 缓存条目 */
 interface IDailyAllCacheEntry {
@@ -586,6 +878,13 @@ interface IDailyAllCacheEntry {
     at: number;
     /** 缓存结果 */
     result: IDailyAllResult;
+    /**
+     * 配置指纹（`dailySources` + `dailyLocalCount`）。
+     *
+     * 配置一变指纹就不同 → 旧缓存作废，保证改了「每日推荐来源 / 本地条数」后
+     * 不用等 60 秒或手动「换一批」。
+     */
+    fingerprint: string;
 }
 
 /** 模块级缓存（单条：key 只有「当前账号集合」这一种口径，没必要做 map） */
@@ -622,7 +921,7 @@ export function peekDailyAllCache(): IDailyAllResult | null {
  * 已收藏更糟（用户明确要求「三平台都要进日推」）。
  *
  * @param deps 依赖
- * @param platforms 已登录平台
+ * @param platforms 勾选且已登录的平台（`recommend.dailySources` ∩ 登录态；顺序即各平台结果拼接顺序）
  * @param favoriteIdentities 本地收藏的跨平台身份
  * @returns 按 `platforms` 顺序拼接的歌曲（每平台 ≤ 30，未做跨平台去重）
  */
@@ -729,26 +1028,48 @@ async function safeHasLocal(deps: IDailyAllDeps): Promise<boolean> {
 /**
  * 真正算一份全量每日推荐（**永不 reject**）。
  *
- * ## 口径（用户规则）
- * 1. 登录了平台 → 每家取「每日 30 首」（**先多要 10 首再截**，见
+ * ## 口径（用户规则 + U6 来源勾选 + U8 MD 来源 / 拖动顺序）
+ * 1. 「已登录平台」与配置 `recommend.dailySources` 取交集（未勾选 / 未登录 / 无日推
+ *    能力的平台**不发请求**；残留无效 key 计数告警后忽略）；
+ * 2. 勾选命中的平台 → 每家取「每日 30 首」（**先多要 10 首再截**，见
  *    {@link PLATFORM_DAILY_FETCH_LIMIT}），剔除本地收藏后跨平台去重；
- * 2. 登录了账号 → 再补 10 首本地池；
- * 3. 没登录任何账号 → 只用本地推荐池取 30 首；
- * 4. 连本地池都没有（首次使用）→ 各平台热榜各取前 10 首；
- * 5. 每平台最多 30 首，重复合并；总数最多 100 首。
- * 6. QQ 的「每日推荐」优先走内置 qq-api（见 {@link readQqApiDaily}）。
+ * 3. **勾选了 `md`** 才补 `recommend.dailyLocalCount` 首本地池（默认 30）；
+ *    取消勾选 MD = 一首本地池都不补；
+ * 4. 没有任何平台来源（未登录 / 一家都没勾）但勾了 MD → 只用本地推荐池取 30 首；
+ * 5. 连本地池都没有（首次使用）→ 各平台热榜各取前 10 首；
+ * 6. 平台块与 MD 块按**用户拖出来的来源顺序**拼接（{@link assembleDailySongs}）；
+ * 7. 每平台最多 30 首，重复合并；总数上限 = 命中平台数 × 30 + 本地目标数；
+ * 8. QQ 的「每日推荐」优先走内置 qq-api（见 {@link readQqApiDaily}）。
  *
  * @param deps 依赖
+ * @param config 每日推荐配置（来源 / 本地条数）
  * @returns 结果
  */
-async function computeDailyAll(deps: IDailyAllDeps): Promise<IDailyAllResult> {
-    let platforms: string[] = [];
+async function computeDailyAll(
+    deps: IDailyAllDeps,
+    config: IDailyAllConfig,
+): Promise<IDailyAllResult> {
+    /** 已登录平台（所有登录着的，不分平台能力） */
+    let loggedInPlatforms: string[] = [];
     try {
-        platforms = (await deps.getAccounts()) ?? [];
+        loggedInPlatforms = (await deps.getAccounts()) ?? [];
     } catch (error) {
         console.warn("[home-feed] 读取登录账号失败，按未登录处理", error);
-        platforms = [];
+        loggedInPlatforms = [];
     }
+
+    /**
+     * 与「用户勾选的来源」取交集：未勾选 / 未登录 / 无日推能力的平台都不请求。
+     * 残留无效 key 计数 + 告警（遵守「禁止静默修正」，绝不静默当成 0）。
+     */
+    const selection = resolveDailySources(config.dailySources, loggedInPlatforms);
+    if (selection.invalidKeys.length > 0) {
+        console.warn(
+            `[home-feed] recommend.dailySources 含 ${selection.invalidKeys.length} 个无效平台 key` +
+                `（无日推能力 / 未知），已忽略且不请求：${selection.invalidKeys.join(", ")}`,
+        );
+    }
+    const platforms = selection.platforms;
 
     /** 本地收藏的身份集合（规则 1：日推里不能出现已收藏的歌） */
     let favoriteIdentities: ReadonlySet<string> = new Set();
@@ -763,79 +1084,135 @@ async function computeDailyAll(deps: IDailyAllDeps): Promise<IDailyAllResult> {
     let usedPublicFallback = false;
     let usedHotFallback = false;
     let localCount = 0;
+    /** 本次本地池目标条数（guest 固定 30；登录后读配置，默认 30） */
+    let localTarget = LOCAL_POOL_SIZE_GUEST;
+    /** 平台来源的歌（MD 块另算，最后按 {@link assembleDailySongs} 的顺序拼） */
+    let platformSongs: IMusic.IMusicItem[] = [];
+    /** MD 本地池的歌（未勾选 MD 时恒为空） */
+    let mdSongs: IMusic.IMusicItem[] = [];
 
-    if (platforms.length === 0) {
+    if (platforms.length === 0 && !selection.mdSelected) {
         /**
-         * 规则 3：没登录任何账号 → 只用本地推荐池取 30 首。
-         * 池子本身已排除收藏/历史，这里再按身份过滤一次是保险。
+         * 一个可用来源都没有：既没有「已登录且勾选」的平台，也取消了 MD。
+         * UI 保证至少勾一个，这里只兜脏配置 —— 计数告警 + 空结果（绝不偷偷换成默认来源）。
          */
-        songs = filterOutIdentities(
+        console.warn(
+            "[home-feed] 每日推荐没有任何可用来源（平台均未登录 / 未勾选，且未勾选 MD），本次返回空结果",
+        );
+        usedPublicFallback = true;
+    } else if (platforms.length === 0) {
+        /**
+         * 规则 3/4：没有可请求的平台（未登录 / 或登录了但一家日推来源都没勾）→
+         * 只用本地推荐池取 30 首。池子本身已排除收藏/历史，这里再按身份过滤一次是保险。
+         */
+        mdSongs = filterOutIdentities(
             await safePickPool(deps, LOCAL_POOL_SIZE_GUEST, new Set()),
             favoriteIdentities,
         ).slice(0, LOCAL_POOL_SIZE_GUEST);
-        localCount = songs.length;
+        localCount = mdSongs.length;
 
-        if (songs.length === 0) {
+        if (mdSongs.length === 0) {
             /**
              * 规则 4：连本地池都没有（真正的首次使用）→ 各平台热榜各取前 10。
              * 「有本地资料但池子还没铺开」时不补热歌 —— 否则第二天用户会看到一堆
              * 与口味无关的热榜歌。
              */
             if (!(await safeHasLocal(deps))) {
-                songs = filterOutIdentities(await fetchHotFallback(deps), favoriteIdentities);
-                usedHotFallback = songs.length > 0;
-                localCount = songs.length;
+                mdSongs = filterOutIdentities(await fetchHotFallback(deps), favoriteIdentities);
+                usedHotFallback = mdSongs.length > 0;
+                localCount = mdSongs.length;
             }
         }
 
         // 无论如何都不是账号个性化
         usedPublicFallback = true;
     } else {
-        songs = await fetchAccountDaily(deps, platforms, favoriteIdentities);
-        // 跨平台同曲合并；代表项优先登录顺序靠前的平台
-        songs = dedupeBySongIdentity(songs, { preferPlatforms: platforms });
-        songs = capPerPlatform(songs, PLATFORM_DAILY_LIMIT);
+        platformSongs = await fetchAccountDaily(deps, platforms, favoriteIdentities);
+        // 跨平台同曲合并；代表项**按固定基线顺序**取（wy→tx→kg→bodian），不随勾选顺序漂移
+        platformSongs = dedupeBySongIdentity(platformSongs, {
+            preferPlatforms: orderDailyPlatformsByBaseline(platforms),
+        });
+        platformSongs = capPerPlatform(platformSongs, PLATFORM_DAILY_LIMIT);
 
-        if (songs.length === 0) {
+        if (platformSongs.length === 0) {
             /**
              * 登录了但账号日推**全失败/全空**（比如平台接口抽风）→ 公共日推兜底。
              * 兜底数据同样要剔除收藏。
              */
             try {
                 const publicSongs = await deps.fetchFeed("daily", PUBLIC_FEED_LIMIT);
-                songs = dedupeBySongIdentity(
+                platformSongs = dedupeBySongIdentity(
                     filterOutIdentities(publicSongs, favoriteIdentities),
                 );
             } catch (error) {
                 console.warn("[home-feed] 公共日推兜底失败", error);
-                songs = [];
+                platformSongs = [];
             }
             usedPublicFallback = true;
         }
 
         /**
-         * 规则 6：登录了账号后，再补充 10 首本地池推荐。
+         * 规则 3/6：勾选了 MD 才补 `recommend.dailyLocalCount` 首本地池推荐
+         * （默认 30，池子不足时如实短，不拿热歌硬凑）。
          * 排除键用平台日推的 `platform + id`；跨平台的同一首歌由
          * `appendDeduped` 的身份去重兜底。
          */
-        const existingKeys = new Set<string>();
-        for (const song of songs) {
-            existingKeys.add(songKeyOf(song));
+        if (selection.mdSelected) {
+            localTarget = config.dailyLocalCount;
+            const existingKeys = new Set<string>();
+            for (const song of platformSongs) {
+                existingKeys.add(songKeyOf(song));
+            }
+            const pool = filterOutIdentities(
+                await safePickPool(deps, localTarget, existingKeys),
+                favoriteIdentities,
+            );
+            // 先在「平台日推 + 本地池」的副本上追加，追加出来的那些就是 MD 块
+            const combined = [...platformSongs];
+            localCount = appendDeduped(combined, pool, localTarget);
+            mdSongs = combined.slice(platformSongs.length);
+        } else {
+            localTarget = 0;
         }
-        const pool = filterOutIdentities(
-            await safePickPool(deps, LOCAL_POOL_SIZE_LOGGED_IN, existingKeys),
-            favoriteIdentities,
-        );
-        localCount = appendDeduped(songs, pool, LOCAL_POOL_SIZE_LOGGED_IN);
     }
 
-    // 规则 7：总数最多 100 首（3 平台 × 30 + 本地 10）
-    songs = songs.slice(0, DAILY_TOTAL_LIMIT);
+    /** 按用户拖出来的来源顺序分块拼接（MD 可能被拖到平台中间） */
+    songs = assembleDailySongs(selection.order, platformSongs, mdSongs);
+
+    /** 实际贡献了歌曲的来源（按勾选顺序；平台块 / MD 块各算各的） */
+    const contributed = new Set<string>();
+    for (const song of platformSongs) {
+        if (song && typeof song.platform === "string") {
+            contributed.add(song.platform);
+        }
+    }
+    if (localCount > 0) {
+        contributed.add(DAILY_SOURCE_MD);
+    }
+    const sources = selection.order.filter((key) => contributed.has(key));
+
+    /**
+     * 总数上限 = 命中平台数 × 30 + 本地目标数（公开兜底时平台部分按 100 保留）。
+     * 不能再用固定 100：本地目标已是 30，固定 100 会把本地部分整段截掉。
+     */
+    const totalCap =
+        Math.max(
+            usedPublicFallback ? PUBLIC_FEED_LIMIT : 0,
+            platforms.length * PLATFORM_DAILY_LIMIT,
+        ) + localTarget;
+    songs = songs.slice(0, totalCap);
 
     return {
         kind: "daily" as FeedKind,
         songs,
         platforms: collectResultPlatforms(songs),
+        /**
+         * 副标题用的实际来源平台：按 `songs` 真实平台统计（含波点等非 feed 平台）。
+         * 与上面的 `platforms`（只含 wy/tx/kg，供 feed 相关消费者）分开，避免「仅波点」被
+         * `formatFeedSource` 的三家空兜底糊弄。
+         */
+        sourcePlatforms: collectSongPlatforms(songs),
+        sources,
         fallback: usedPublicFallback,
         /**
          * 只有「有登录账号 **且** 日推没落到公共兜底」才算真个性化。
@@ -850,13 +1227,14 @@ async function computeDailyAll(deps: IDailyAllDeps): Promise<IDailyAllResult> {
  * 加载首页「每日推荐」的**全量**结果。
  *
  * 流程：
- * 1. 已登录平台 → 每家取「每日 30 首」→ 剔除本地收藏 → 跨平台去重（每平台 ≤ 30）；
- *    登录了但全空 → 公共日推兜底（`loadFeed("daily", 100)`），同样剔除收藏；
- * 2. 登录了账号 → 再补 10 首本地池；
+ * 1. 已登录平台 ∩ `recommend.dailySources` → 每家取「每日 30 首」→ 剔除本地收藏
+ *    → 跨平台去重（每平台 ≤ 30）；登录了但全空 → 公共日推兜底（`loadFeed("daily", 100)`）；
+ * 2. 登录了账号 → 再补 `recommend.dailyLocalCount` 首本地池（默认 30）；
  * 3. 没登录任何账号 → 只用本地推荐池取 30 首；
  * 4. 连本地池都没有（首次使用）→ 各平台热榜各取前 10 首；
- * 5. 总数最多 100 首；
- * 6. 60 秒模块级缓存（`clearDailyAllCache()` 可强制失效）。
+ * 5. 总数上限 = 命中平台数 × 30 + 本地目标数；
+ * 6. 60 秒模块级缓存，配置指纹变化即失效（`recommend.dailySources` / `dailyLocalCount`
+ *    一改就不用等 60 秒或手动「换一批」）。
  *
  * @param deps 依赖（默认走真实平台；单测注入假实现）
  * @returns 结果（**永不 reject**）
@@ -864,19 +1242,37 @@ async function computeDailyAll(deps: IDailyAllDeps): Promise<IDailyAllResult> {
 export async function loadDailyAll(deps: IDailyAllDeps = defaultDeps): Promise<IDailyAllResult> {
     const now = deps.now ?? Date.now;
 
-    if (cache && now() - cache.at < DAILY_ALL_CACHE_TTL) {
+    /** 读配置（生产惰性 require app-config；单测可注入，缺省用默认） */
+    let config: IDailyAllConfig;
+    try {
+        config = deps.getConfig?.() ?? {
+            dailySources: [...DEFAULT_DAILY_SOURCES],
+            dailyLocalCount: DEFAULT_DAILY_LOCAL_COUNT,
+        };
+    } catch (error) {
+        console.warn("[home-feed] 读取每日推荐配置失败（按默认处理）", error);
+        config = {
+            dailySources: [...DEFAULT_DAILY_SOURCES],
+            dailyLocalCount: DEFAULT_DAILY_LOCAL_COUNT,
+        };
+    }
+    const fingerprint = `${config.dailySources.join(",")}#${config.dailyLocalCount}`;
+
+    if (cache && now() - cache.at < DAILY_ALL_CACHE_TTL && cache.fingerprint === fingerprint) {
         return cache.result;
     }
 
     let result: IDailyAllResult;
     try {
-        result = await computeDailyAll(deps);
+        result = await computeDailyAll(deps, config);
     } catch (error) {
         console.error("[home-feed] 加载每日推荐全量失败", error);
         result = {
             kind: "daily" as FeedKind,
             songs: [],
             platforms: [],
+            sourcePlatforms: [],
+            sources: [],
             fallback: false,
             personalized: false,
             localCount: 0,
@@ -884,6 +1280,6 @@ export async function loadDailyAll(deps: IDailyAllDeps = defaultDeps): Promise<I
         };
     }
 
-    cache = { at: now(), result };
+    cache = { at: now(), result, fingerprint };
     return result;
 }

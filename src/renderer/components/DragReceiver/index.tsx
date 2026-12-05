@@ -1,5 +1,6 @@
 import { useCallback, useState, DragEvent } from "react";
 import { IfTruthy } from "../Condition";
+import { beginDragAutoScroll } from "./auto-scroll";
 import "./index.scss";
 
 interface IDragReceiverProps {
@@ -70,4 +71,17 @@ export function startDrag(
 ) {
     e.dataTransfer.setData("itemIndex", `${itemIndex}`);
     e.dataTransfer.setData("itemTag", tag ?? null);
+
+    /**
+     * 统一挂「拖拽边缘自动滚动」：所有走 `startDrag` 的列表零改动即获得该能力。
+     * 从拖拽源 DOM 向上找最近的「可纵向滚动祖先」，拖到上/下边缘自动滚。
+     *
+     * 注意：原生 HTML5 DnD 期间 `dragover` 会持续触发，但滚轮/自动滚动本身不会，
+     * 故以「边缘自动滚动」为主、wheel 为 best-effort（详见 `./auto-scroll`）。
+     */
+    const source = e.currentTarget as HTMLElement | null;
+    const stopAutoScroll = beginDragAutoScroll(source);
+    // 双保险：`beginDragAutoScroll` 内部已在窗口级 `dragend`/`drop`/`Esc` 自清；
+    // 这里再把返回的清理函数绑到源元素的 `dragend`（幂等），即便窗口监听失效也能收干净。
+    source?.addEventListener("dragend", () => stopAutoScroll(), { once: true });
 }

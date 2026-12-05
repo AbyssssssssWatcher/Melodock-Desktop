@@ -60,7 +60,7 @@ export function showCustomContextMenu(
     contextMenuDataStore.setValue(contextMenuData);
 }
 
-function hideContextMenu() {
+export function hideContextMenu() {
     contextMenuDataStore.setValue(null);
 }
 

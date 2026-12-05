@@ -143,7 +143,13 @@
     "delete_local_downloaded_songs_success": "Deleted {{musicNums}} local songs",
     "delete_local_downloaded_song_success": "Deleted local song [{{songName}}]",
     "reset_column_widths": "Reset Default Column Widths",
-    "resize_column_tooltip": "Drag to resize the column; double-click to reset"
+    "resize_column_tooltip": "Drag to resize the column; double-click to reset",
+    "move_song": "Move Song",
+    "move_song_current": "Current item {{current}} of {{total}}",
+    "move_song_before_prefix": "Move before #",
+    "move_song_before_suffix": "",
+    "move_song_before_label": "Move before the Nth song",
+    "move_song_invalid": "Enter a number between 1 and {{total}}"
   },
 
   "search_result_page": {
@@ -444,6 +450,8 @@
     "platform_manager_md_badge": "Local target",
     "platform_manager_drag_hint": "Drag to reorder",
     "platform_manager_sync_button": "Sync",
+    "reset_order_confirm_title": "Reset local ordering?",
+    "reset_order_confirm_desc": "Syncing will reset the order of your local Likes by platform order. Any manual drag reordering will be lost. Continue?",
     "platform_manager_no_platform": "Tick at least one platform",
     "platform_manager_loading": "Loading…",
     "login_expired_tip": "Your {{platform}} login has expired. Please sign in again.",
@@ -700,5 +708,27 @@
     "quality_atmos_plus": "Atmos+",
     "quality_master": "Master",
     "quality_jymaster": "Hi-Res Master"
+  },
+  "feed": {
+    "saved": "Saved to a local playlist ({{songs}} songs). You can edit it freely.",
+    "save_failed": "Failed to save: {{message}}",
+    "updated": "Updated today's saved playlist ({{songs}} songs)",
+    "source_short": "Sources",
+    "source_window_title": "Customize sources",
+    "source_window_desc_daily": "A daily-recommendation playlist aggregated from multiple platforms. Sources are customizable.",
+    "source_window_desc_public": "A playlist aggregated from multiple platforms. Sources are customizable.",
+    "source_drag_hint": "Drag to reorder sources",
+    "source_at_least_one": "Keep at least one source",
+    "source_not_logged_in": "Not signed in",
+    "source_done": "Done",
+    "sheet_description": "{{date}} {{title}} playlist, from {{sources}}",
+    "source_separator": ", "
+  },
+  "home": {
+    "account_cards": {
+      "read_failed": "Failed to load \"{{title}}\", please retry",
+      "retry": "Retry",
+      "relogin": "Re-login"
+    }
   }
 }

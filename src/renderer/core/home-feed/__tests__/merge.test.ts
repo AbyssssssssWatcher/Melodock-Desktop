@@ -30,6 +30,8 @@ import {
     mergeFeedResults,
     normalizeFeedSize,
     shouldFallback,
+    collectSongPlatforms,
+    formatFeedSourceFromPlatforms,
     type IFeedBatch,
 } from "../merge";
 import type { FeedPlatform } from "../platforms";
@@ -40,6 +42,29 @@ import {
     loadFeedWith,
     type IFeedLoaderDeps,
 } from "../index";
+
+test("[feed-merge] collectSongPlatforms / formatFeedSourceFromPlatforms：每日推荐含波点且空不回退三家", () => {
+    // 仅波点：来源必须含「波点」，绝不能回退成「网易云·QQ·酷狗」三家
+    assert.deepEqual(collectSongPlatforms([song("bodian", "b1", "x"), song("bodian", "b2", "y")]), [
+        "bodian",
+    ]);
+    assert.equal(formatFeedSourceFromPlatforms(["bodian"]), "来自 波点");
+
+    // 混合：按基线顺序 wy → tx → kg → bodian
+    const mixed = [
+        song("bodian", "b3", "x"),
+        song("tx", "t1", "y"),
+        song("wy", "w1", "z"),
+    ];
+    assert.deepEqual(collectSongPlatforms(mixed), ["wy", "tx", "bodian"]);
+    assert.equal(
+        formatFeedSourceFromPlatforms(collectSongPlatforms(mixed)),
+        "来自 网易云 · QQ音乐 · 波点",
+    );
+
+    // 空 → 空串（不像 formatFeedSource 那样兜底三家）
+    assert.equal(formatFeedSourceFromPlatforms([]), "");
+});
 
 /** 造一首歌（默认带 platform / id / title / artist） */
 function song(platform: string, id: string, title: string, artist = "某人"): IMusic.IMusicItem {

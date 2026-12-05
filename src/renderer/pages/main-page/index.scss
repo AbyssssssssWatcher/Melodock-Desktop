@@ -36,6 +36,23 @@
 }
 
 /**
+ * 让页面滚动条的**轨道**避开悬浮的顶栏与播放栏。
+ *
+ * `.page-container` 铺满 `.main-column` 全高（从 y=0 到窗口底），而顶栏
+ * （absolute，盖住顶部 `--appHeaderHeight`=56px）与播放栏（absolute，盖住底部
+ * `--appMusicBarHeight`=123px）都悬浮在轨道两端之上。原有的 padding 只让开**内容**，
+ * 对滚动条轨道无效 —— 滑块滚到两端就钻进顶栏/播放栏里点不中。
+ *
+ * `::-webkit-scrollbar-track` 的 margin 能在 Chromium/Electron 里同时收缩轨道与
+ * 滑块行程（需真机确认目标版本支持；不支持则退化为自绘 overlay 滑块）。
+ * 这里只作用于 `.page-container`，侧栏自带 6px 的滚动条不受影响。
+ */
+.page-container::-webkit-scrollbar-track {
+  margin-top: var(--appHeaderHeight, 56px);
+  margin-bottom: var(--appMusicBarHeight, 123px);
+}
+
+/**
  * 顶栏是悬浮的（absolute，不占布局空间），所以页面自己的滚动容器
  * 必须把这段高度让出来：初始状态第一行不会被顶栏压住，
  * 往下滚时内容则会从顶栏后面经过 —— 顶栏的毛玻璃才有东西可模糊。

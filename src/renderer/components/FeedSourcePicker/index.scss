@@ -1,0 +1,157 @@
+/**
+ * 「来源」小窗：入口按钮 + 窗口容器 + 带拖动手柄的来源列表。
+ *
+ * 窗口容器结构与 `Modal/templates/AddMusicToSheet` 一致（`Base` 模板 + `.shadow` +
+ * `.backdrop-color`），半径 / 阴影 / 底色不自己调；这里只补「来源列表」这一层排版。
+ */
+
+.feed-source-entry--trigger {
+    /* 沿用全局 `.option-button[data-type=normalButton]` 胶囊样式，这里不额外改外观 */
+    cursor: pointer;
+}
+
+.modal--feed-source-window {
+    width: 360px;
+    max-width: calc(100vw - 64px);
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 12px;
+
+    & .feed-source-window--desc {
+        flex: none;
+        margin: 12px 16px 4px;
+        font-size: 12.5px;
+        line-height: 1.6;
+        color: var(--textSecondary);
+    }
+
+    & .feed-source-window--body {
+        flex: 1;
+        min-height: 120px;
+        overflow-y: auto;
+        padding: 4px 12px;
+    }
+
+    & .feed-source-window--footer {
+        flex: none;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin: 10px 16px 0;
+        padding-top: 10px;
+        border-top: 1px solid var(--dividerColor);
+    }
+
+    & .feed-source-window--hint {
+        font-size: 12px;
+        line-height: 1.5;
+        color: var(--textSecondary);
+
+        /* 拒绝了「取消最后一个来源」时变醒目 */
+        &[data-rejected="true"] {
+            color: var(--dangerColor);
+        }
+    }
+
+    & .feed-source-window--done {
+        flex: none;
+        padding: 6px 18px;
+        border: none;
+        border-radius: 8px;
+        background-color: var(--primaryColor);
+        color: #fff;
+        font-size: 13px;
+        cursor: pointer;
+    }
+}
+
+.feed-source-picker {
+    display: flex;
+    flex-direction: column;
+    row-gap: 2px;
+}
+
+.feed-source-picker--row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 4px;
+    border-radius: 8px;
+
+    &:hover {
+        background-color: var(--listHoverColor);
+    }
+}
+
+.feed-source-picker--handle {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    align-self: stretch;
+    color: var(--wujie-tertiaryText, rgba(60, 60, 67, 0.3));
+}
+
+.feed-source-picker--handle-inner {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 26px;
+    border-radius: 6px;
+    cursor: grab;
+    transition:
+        background-color 120ms ease,
+        color 120ms ease;
+
+    &:hover {
+        background: var(--listHoverColor);
+        color: var(--textColor);
+    }
+
+    &:active {
+        cursor: grabbing;
+    }
+}
+
+.feed-source-picker--item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+    min-width: 0;
+    cursor: pointer;
+    font-size: 13px;
+    line-height: 1;
+    user-select: none;
+    color: var(--textColor);
+}
+
+.feed-source-picker--checkbox {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    cursor: pointer;
+    accent-color: var(--primaryColor);
+}
+
+.feed-source-picker--label {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* 未登录标记：只提示，不阻止勾选（勾了也不会发请求，但不静默改用户配置） */
+.feed-source-picker--badge {
+    flex: none;
+    padding: 2px 6px;
+    border-radius: 999px;
+    border: 1px solid var(--dividerColor);
+    font-size: 11px;
+    line-height: 1.2;
+    color: var(--textSecondary);
+}

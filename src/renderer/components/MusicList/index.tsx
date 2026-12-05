@@ -17,7 +17,12 @@ import Empty from "../Empty";
 import MusicFavorite from "../MusicFavorite";
 import { localPluginName, RequestStateCode } from "@/common/constant";
 import BottomLoadingState from "../BottomLoadingState";
-import { IContextMenuItem, showContextMenu } from "../ContextMenu";
+import {
+    IContextMenuItem,
+    hideContextMenu,
+    showContextMenu,
+    showCustomContextMenu,
+} from "../ContextMenu";
 import { getInternalData, isSameMedia } from "@/common/media-util";
 import {
     CSSProperties,
@@ -42,7 +47,7 @@ import DefaultCover from "../DefaultCover";
 import musicSheetDB from "@/renderer/core/db/music-sheet-db";
 import { startDrag } from "../DragReceiver";
 import MusicListRow, { type MusicListDropEdge } from "./row";
-import { MUSIC_LIST_DRAG_TAG, moveListItemTo } from "./drop-target";
+import { MUSIC_LIST_DRAG_TAG, moveListItemBefore, moveListItemTo } from "./drop-target";
 import { createRowDragHandlers } from "./row-drag";
 import { i18n } from "@/shared/i18n/renderer";
 import isLocalMusic from "@/renderer/utils/is-local-music";
@@ -545,6 +550,8 @@ const columnDef: ColumnDef<IMusic.IMusicItem>[] = [
                     musicSheet?: IMusic.IMusicSheetItem;
                     canRemoveSongs?: boolean;
                     enableDrag?: boolean;
+                    onMoveRow?: (fromIndex: number, beforeN: number) => void;
+                    musicListLength?: number;
                 }
                 | undefined;
             return (
@@ -553,6 +560,8 @@ const columnDef: ColumnDef<IMusic.IMusicItem>[] = [
                     musicSheet={tableMeta?.musicSheet}
                     canRemoveSongs={tableMeta?.canRemoveSongs}
                     enableDrag={tableMeta?.enableDrag}
+                    onMoveRow={tableMeta?.onMoveRow}
+                    musicListLength={tableMeta?.musicListLength}
                     rowIndex={info.row.index}
                 />
             );
@@ -608,10 +617,148 @@ const columnDef: ColumnDef<IMusic.IMusicItem>[] = [
 
 /** 行高必须和 tables.scss 里 tbody 的 $row-height 保持一致（4rem × 13px） */
 /**
+ * 「移动歌曲」的**非模态**输入浮层。
+ *
+ * 由 `showCustomContextMenu` 渲染在 `ContextMenu` 的绝对定位容器里：**无遮罩、
+ * 不锁滚动** —— 用户可以一边滚歌单一边看序号，再输入目标位置。
+ *
+ * ## 为什么根节点要 `stopPropagation`
+ *
+ * `ContextMenu` 在 `window` 上挂了 `click` 关闭监听（点页面任意处关掉浮层）。
+ * 若浮层内不拦截冒泡，点输入框 / 按钮时会被当成「点了外部」直接关掉，输入框
+ * 根本没法用。所以根节点的 `onMouseDown` / `onClick` / `onKeyDown` 全部拦截冒泡。
+ *
+ * 序号按**当前可见列表**（1-based）计；确认后由上层 `onMoveRow` 调用
+ * `moveListItemBefore` → `onDragEnd` 落库（与拖拽同口径，过滤态安全）。
+ */
+function MoveMusicPrompt(props: {
+    fromIndex: number;
+    total: number;
+    onConfirm: (beforeN: number) => void;
+    onCancel: () => void;
+}) {
+    const { fromIndex, total, onConfirm, onCancel } = props;
+    const [value, setValue] = useState<string>(String(fromIndex + 1));
+    const [invalid, setInvalid] = useState(false);
+
+    /** 拦截冒泡：防止 `ContextMenu` 的 window click 监听把浮层关掉 */
+    const stopAll = (event: React.SyntheticEvent) => {
+        event.stopPropagation();
+    };
+
+    const submit = () => {
+        const parsed = Number.parseInt(value, 10);
+        if (!Number.isFinite(parsed) || parsed < 1 || parsed > total) {
+            setInvalid(true);
+            return;
+        }
+        setInvalid(false);
+        onConfirm(parsed);
+    };
+
+    return (
+        <div
+            style={{ padding: "10px 12px", display: "flex", flexDirection: "column", gap: 8, fontSize: 12 }}
+            onMouseDown={stopAll}
+            onClick={stopAll}
+            onKeyDown={stopAll}
+        >
+            <div style={{ opacity: 0.75 }}>
+                {i18n.t("music_list_context_menu.move_song_current", {
+                    current: fromIndex + 1,
+                    total,
+                })}
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                <span>{i18n.t("music_list_context_menu.move_song_before_prefix")}</span>
+                <input
+                    autoFocus
+                    inputMode="numeric"
+                    type="text"
+                    value={value}
+                    aria-label={i18n.t("music_list_context_menu.move_song_before_label")}
+                    onChange={(event) => {
+                        setValue(event.target.value.replace(/[^0-9]/g, ""));
+                        setInvalid(false);
+                    }}
+                    onKeyDown={(event) => {
+                        event.stopPropagation();
+                        if (event.key === "Enter") {
+                            event.preventDefault();
+                            submit();
+                        } else if (event.key === "Escape") {
+                            event.preventDefault();
+                            onCancel();
+                        }
+                    }}
+                    style={{
+                        width: 52,
+                        padding: "3px 6px",
+                        borderRadius: 4,
+                        border: invalid
+                            ? "1px solid #e5484d"
+                            : "1px solid rgba(128,128,128,0.45)",
+                        background: "transparent",
+                        color: "inherit",
+                        fontSize: 13,
+                        textAlign: "center",
+                        outline: "none",
+                    }}
+                />
+                <span>{i18n.t("music_list_context_menu.move_song_before_suffix")}</span>
+            </div>
+            {invalid ? (
+                <div style={{ fontSize: 11, color: "#e5484d" }}>
+                    {i18n.t("music_list_context_menu.move_song_invalid", { total })}
+                </div>
+            ) : null}
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+                <button
+                    type="button"
+                    onClick={(event) => {
+                        event.stopPropagation();
+                        onCancel();
+                    }}
+                    style={{
+                        padding: "4px 12px",
+                        borderRadius: 4,
+                        border: "1px solid rgba(128,128,128,0.45)",
+                        background: "transparent",
+                        color: "inherit",
+                        cursor: "pointer",
+                        fontSize: 13,
+                    }}
+                >
+                    {i18n.t("common.cancel")}
+                </button>
+                <button
+                    type="button"
+                    onClick={(event) => {
+                        event.stopPropagation();
+                        submit();
+                    }}
+                    style={{
+                        padding: "4px 12px",
+                        borderRadius: 4,
+                        border: "none",
+                        background: "var(--listActiveColor, #3b82f6)",
+                        color: "#fff",
+                        cursor: "pointer",
+                        fontSize: 13,
+                    }}
+                >
+                    {i18n.t("common.confirm")}
+                </button>
+            </div>
+        </div>
+    );
+}
+
+/**
  * 行尾操作区。
  *
  * 收藏常驻；下载/添加/更多默认隐藏，鼠标悬停整行时才淡入。
- * 「更多」走通用右键菜单，二级项与参考稿一致：播放 / 下一首播放 / 查看评论。
+ * 「更多」走通用右键菜单：播放 / 下一首播放 / 查看评论 / 移动歌曲（仅可编辑歌单）。
  */
 function RowOperations(props: {
     item: IMusic.IMusicItem;
@@ -626,8 +773,20 @@ function RowOperations(props: {
     enableDrag?: boolean;
     /** 当前行在表格里的下标（拖拽源需要） */
     rowIndex?: number;
+    /** 把某行移到「第 N 首之前」（N 为 1-based 可见列表序号）；有值且可拖拽时才出「移动歌曲」 */
+    onMoveRow?: (fromIndex: number, beforeN: number) => void;
+    /** 当前可见列表总数（浮层「共 N 首」用） */
+    musicListLength?: number;
 }) {
-    const { item, musicSheet, canRemoveSongs, enableDrag, rowIndex } = props;
+    const {
+        item,
+        musicSheet,
+        canRemoveSongs,
+        enableDrag,
+        rowIndex,
+        onMoveRow,
+        musicListLength,
+    } = props;
 
     /**
      * 「删除」只在**可删除的歌单**里出现（判定见 `resolveCanRemoveFromSheet`）。
@@ -663,6 +822,47 @@ function RowOperations(props: {
                     title: "查看评论",
                     onClick: () => {
                         showPanel("MusicComment", { musicItem: item, coverHeader: true });
+                    },
+                },
+                {
+                    icon: "list-bullet",
+                    title: i18n.t("music_list_context_menu.move_song"),
+                    // 仅可编辑歌单（与拖拽手柄同口径）+ 有落库回调时才出现
+                    show: !!enableDrag && typeof onMoveRow === "function",
+                    onClick: () => {
+                        const fromIndex = rowIndex;
+                        const moveRow = onMoveRow;
+                        if (typeof fromIndex !== "number" || !moveRow) {
+                            return;
+                        }
+                        const total = musicListLength ?? 0;
+                        /**
+                         * 用 setTimeout(0) 延后到**本轮事件派发结束**再切到自定义浮层。
+                         *
+                         * `ContextMenu` 在 window 上挂了 `click` 关闭监听；当前这次点击
+                         * （选中「移动歌曲」）会冒泡到 window 把菜单清空。若在同一个点击里
+                         * 直接 `showCustomContextMenu`，会「刚设好就被同一次点击关掉」。
+                         * 宏任务（setTimeout）晚于整轮事件派发，因此不会被这次点击波及。
+                         */
+                        setTimeout(() => {
+                            showCustomContextMenu({
+                                x: rect.right,
+                                y: rect.bottom,
+                                width: 240,
+                                height: 110,
+                                component: (
+                                    <MoveMusicPrompt
+                                        fromIndex={fromIndex}
+                                        total={total}
+                                        onCancel={() => hideContextMenu()}
+                                        onConfirm={(beforeN) => {
+                                            hideContextMenu();
+                                            moveRow(fromIndex, beforeN);
+                                        }}
+                                    />
+                                ),
+                            });
+                        }, 0);
                     },
                 },
             ],
@@ -1206,6 +1406,30 @@ function _MusicList(props: IMusicListProps) {
         return visibility;
     }, [hideRows, extraColumns]);
 
+    /**
+     * 「移动歌曲」：把 `fromIndex` 那条移到「第 `beforeN` 首之前」。
+     *
+     * 纯数学收在 `./drop-target` 的 `moveListItemBefore`（可单测）；这里只负责
+     * 把结果交给现有落库链路 `onDragEnd`（`Body` → `applyLikedDisplayOrder` →
+     * `updateSheetMusicOrder`）。`onDragEnd` 内部会把「当前可见列表」的新顺序安全
+     * 套回完整歌单，因此**过滤态下隐藏项不动、也不丢歌**，与拖拽完全同口径。
+     *
+     * `moveListItemBefore` 在「等价 no-op」时返回 `null`，这里直接跳过，不白写一次顺序。
+     */
+    const handleMoveRow = useCallback(
+        (fromIndex: number, beforeN: number) => {
+            if (!onDragEnd) {
+                return;
+            }
+            const next = moveListItemBefore(musicList, fromIndex, beforeN);
+            if (!next) {
+                return;
+            }
+            onDragEnd(next);
+        },
+        [onDragEnd, musicList],
+    );
+
     const table = useReactTable({
         debugAll: false,
         data: musicList,
@@ -1217,9 +1441,24 @@ function _MusicList(props: IMusicListProps) {
         onSortingChange: setSorting,
         getCoreRowModel: getCoreRowModel(),
         getSortedRowModel: getSortedRowModel(),
+        /**
+         * 用「歌曲身份」而非「数据数组下标」作为行 id。
+         *
+         * TanStack 默认 `row.id` = 数据下标。整表重排（如合并同步后按平台重排、
+         * 拖拽排序）后，同一下标会被另一首歌复用 → React 复用同一个行 DOM 节点，
+         * `<img loading="lazy">` 不会重新加载 → 视觉上「封面串图 / 没刷新」。
+         * 用 `platform:id` 稳定标识后，React 会按歌曲身份移动/重建行，封面随之正确更新。
+         */
+        getRowId: (row) => `${row.platform}:${row.id}`,
         // 单元格（如操作列的「删除」/「拖动排序」）需要知道
         // 「这条列表属于哪个歌单」「能不能从它里面删歌」「能不能拖动排序」
-        meta: { musicSheet, canRemoveSongs, enableDrag },
+        meta: {
+            musicSheet,
+            canRemoveSongs,
+            enableDrag,
+            onMoveRow: handleMoveRow,
+            musicListLength: musicList.length,
+        },
     });
 
     const tableContainerRef = useRef<HTMLDivElement>();

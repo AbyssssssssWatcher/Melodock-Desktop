@@ -34,6 +34,8 @@
  * 真实实现用惰性 `require`（同一套写法见 `core/home-feed/platforms.ts`）。
  */
 
+import { localPluginName } from "@/common/constant";
+
 /** `music-sheet/frontend` 的模块类型（仅用于惰性 require 与类型派生） */
 type SheetsFrontendModule = typeof import("@renderer/core/music-sheet/frontend/index.old");
 
@@ -44,7 +46,7 @@ type SheetsFrontendModule = typeof import("@renderer/core/music-sheet/frontend/i
  */
 export type ISaveAsApi = Pick<
     SheetsFrontendModule,
-    "addSheet" | "updateSheet" | "replaceSheetMusicList" | "upsertSubscribedSheet"
+    "addSheet" | "updateSheet" | "replaceSheetMusicList" | "upsertSubscribedSheet" | "getAllSheets"
 >;
 
 /**
@@ -376,6 +378,88 @@ export async function saveSongsAsLocalSheet(
     });
     await api.replaceSheetMusicList(created.id, [...input.songs]);
     return created.id;
+}
+
+/**
+ * 生成 feed 收藏歌单的标题：`<base>(<YYYY-MM-DD>)`。
+ *
+ * 三栏（每日推荐 / 热歌速递 / 新歌推荐）口径一致：收藏名带本地日期，
+ * 同一天再收藏就复用同名歌单整份刷新（见 {@link saveDatedSnapshotAsLocalSheet}）。
+ *
+ * 为什么日期由调用方传入、不在这里 `new Date()`：
+ * 1. 纯函数好单测（不用 mock 时间）；
+ * 2. 日期时区由调用方决定 —— 调用方用 `dayjs().format("YYYY-MM-DD")`
+ *    （**本地时区**，与 `core/home-feed/day-seed.ts` 的本地日期口径一致），
+ *    避免东八区凌晨把「今天」算成 UTC 的昨天。
+ *
+ * @param base 标题前缀（feed 传 `FEED_TITLE[kind]`，如「每日推荐」）
+ * @param dateStr 已格式化好的日期字符串（`YYYY-MM-DD`）
+ * @returns 带日期后缀的标题；日期为空时退回前缀本身（不留下空括号）
+ *
+ * @example
+ * buildDatedSheetTitle("每日推荐", "2026-12-05"); // "每日推荐(2026-12-05)"
+ */
+export function buildDatedSheetTitle(base: string, dateStr: string): string {
+    const date = String(dateStr ?? "").trim();
+    if (!date) {
+        return String(base ?? "");
+    }
+    return `${String(base ?? "")}(${date})`;
+}
+
+/** feed 带日期快照落库的返回 */
+export interface ISaveDatedSnapshotResult {
+    /** 歌单 id（复用的旧歌单或新建的歌单） */
+    id: string;
+    /** 是否复用了**同名**的本地歌单（true = 整份刷新了今天已有的收藏） */
+    reused: boolean;
+}
+
+/**
+ * 把 feed 快照（每日推荐 / 热歌速递 / 新歌推荐）存成本地歌单，
+ * **同一天重复收藏复用同名歌单并整份刷新**。
+ *
+ * 语义与 `saveSongsAsLocalSheet` 的「快照」一致，区别只在去重：
+ * 1. 先 `getAllSheets()` 找 `title === 目标名 && platform === localPluginName && type === "local"`
+ *    的第一张；
+ * 2. **命中** → `updateSheet`（封面 / 简介）+ `replaceSheetMusicList`（整份替换），不新建；
+ * 3. **未命中** → 走 `saveSongsAsLocalSheet` 新建。
+ *
+ * 为什么只按 `(title, platform, type)` 精确匹配：
+ * - `title` 里已带日期，跨天自然得到新名字 → 新歌单，符合「每日快照」；
+ * - 不加来源标记字段是项目目前没有该字段，最小方案按标题精确匹配；
+ *   若用户手动把某张本地歌单改名成同一天的名字，会被当成「今天那份」刷新（已知取舍）。
+ *
+ * ⚠️ `type === "local"` 不能省：订阅 / 聚合 / 我喜欢都不是 feed 快照，
+ * 同名也不该被覆盖。
+ *
+ * @param input 歌单名（应已带日期）/ 封面 / 简介 / 曲目
+ * @param deps 可注入的 API（单测用；不传则取真实 frontend）
+ * @returns 歌单 id 与「是否复用」
+ */
+export async function saveDatedSnapshotAsLocalSheet(
+    input: ISaveSongsAsLocalInput,
+    deps?: ISaveAsApi,
+): Promise<ISaveDatedSnapshotResult> {
+    const api = deps ?? resolveDefaultApi();
+    const existing = api.getAllSheets().find(
+        (sheet) =>
+            sheet?.title === input.title &&
+            sheet?.platform === localPluginName &&
+            sheet?.type === "local",
+    );
+
+    if (existing?.id) {
+        await api.updateSheet(existing.id, {
+            artwork: input.cover,
+            description: input.description,
+        });
+        await api.replaceSheetMusicList(existing.id, [...input.songs]);
+        return { id: existing.id, reused: true };
+    }
+
+    const id = await saveSongsAsLocalSheet(input, api);
+    return { id, reused: false };
 }
 
 /**

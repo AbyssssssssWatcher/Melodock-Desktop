@@ -143,7 +143,13 @@
     "delete_local_downloaded_songs_success": "已刪除 {{musicNums}} 首本地歌曲",
     "delete_local_downloaded_song_success": "已刪除本地歌曲 [{{songName}}]",
     "reset_column_widths": "恢復預設欄寬",
-    "resize_column_tooltip": "拖曳調整欄寬，雙擊還原預設寬度"
+    "resize_column_tooltip": "拖曳調整欄寬，雙擊還原預設寬度",
+    "move_song": "移動歌曲",
+    "move_song_current": "目前第 {{current}} 首 / 共 {{total}} 首",
+    "move_song_before_prefix": "移到第",
+    "move_song_before_suffix": "首之前",
+    "move_song_before_label": "移到第 N 首之前",
+    "move_song_invalid": "請輸入 1 ~ {{total}} 之間的序號"
   },
 
   "search_result_page": {
@@ -444,6 +450,8 @@
     "platform_manager_md_badge": "本地目標",
     "platform_manager_drag_hint": "拖曳調整順序",
     "platform_manager_sync_button": "同步",
+    "reset_order_confirm_title": "重設本地排序？",
+    "reset_order_confirm_desc": "同步將依平台順序重設本地「我喜歡」的歌曲排序，你手動拖曳的排序會遺失，是否繼續？",
     "platform_manager_no_platform": "請至少勾選一個平台",
     "platform_manager_loading": "載入中…",
     "login_expired_tip": "{{platform}}登入已失效，請重新登入",
@@ -700,5 +708,27 @@
     "quality_atmos_plus": "全景聲+",
     "quality_master": "母帶",
     "quality_jymaster": "臻品母帶"
+  },
+  "feed": {
+    "saved": "已收藏到本地歌單（{{songs}} 首），可自由編輯",
+    "save_failed": "收藏失敗：{{message}}",
+    "updated": "已更新今日收藏（{{songs}} 首）",
+    "source_short": "來源",
+    "source_window_title": "自訂來源",
+    "source_window_desc_daily": "多平台每日推薦聚合歌單，可自訂平台來源",
+    "source_window_desc_public": "多平台聚合歌單，可自訂平台來源",
+    "source_drag_hint": "拖動可調整來源順序",
+    "source_at_least_one": "至少保留一個來源",
+    "source_not_logged_in": "未登入",
+    "source_done": "完成",
+    "sheet_description": "{{date}}{{title}}歌單，來源{{sources}}平台",
+    "source_separator": "、"
+  },
+  "home": {
+    "account_cards": {
+      "read_failed": "「{{title}}」讀取失敗，請重試",
+      "retry": "重試",
+      "relogin": "重新登入"
+    }
   }
 }

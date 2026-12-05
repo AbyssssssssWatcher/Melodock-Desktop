@@ -65,9 +65,13 @@
     /**
      * 列宽拖拽手柄（每个 `<th>` 右边界一个）。
      *
-     * - 8px 宽热区 + `cursor: col-resize`，比 2px 的可点范围大得多（2px 根本抓不住）；
+     * - 5px 宽热区：比 2px 的可点范围大得多（2px 根本抓不住），又不像 8px
+     *   那样让鼠标扫过表头大片区域就变成横向 resize 光标；
+     * - 光标默认 `cursor: default`，**只有真正拖拽时**才变 `col-resize`
+     *   （由文件末尾 `html[data-ml-col-resizing="true"]` 的全局 `!important`
+     *   规则接管），所以未按下时不会因为 hover 而变成 resize 手势；
      * - 视觉上只在 hover / 拖拽中画一条 2px 主题色细线，平时完全不可见，
-     *   不改变表头的观感；
+     *   不改变表头的观感（hover 细线仍是「可拖拽」的提示）；
      * - `touch-action: none` 让触控板的拖拽不会被浏览器的滚动接管；
      * - `user-select: none` 防止拖拽时把表头文字选中。
      *
@@ -79,9 +83,9 @@
       top: 0;
       right: 0;
       z-index: 3;
-      width: 8px;
+      width: 5px;
       height: 100%;
-      cursor: col-resize;
+      cursor: default;
       user-select: none;
       touch-action: none;
 
@@ -89,7 +93,7 @@
         content: "";
         position: absolute;
         top: 20%;
-        right: 3px;
+        right: 2px;
         width: 2px;
         height: 60%;
         border-radius: 1px;
@@ -470,7 +474,7 @@ tr[data-active="true"] .music-list-ops--hover {
  *
  * 目的有二：
  * 1. 拖拽中**禁止选中文本**（否则鼠标划过表头/行会把文字刷成蓝色）；
- * 2. 光标全程保持 `col-resize`，即使指针移出手柄 8px 热区也不闪回箭头。
+ * 2. 光标全程保持 `col-resize`，即使指针移出手柄 5px 热区也不闪回箭头。
  *
  * 只在拖拽期间存在，不影响任何静态样式。
  */

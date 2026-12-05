@@ -94,11 +94,19 @@ export function getFeedCacheSize(): number {
 /**
  * 构造缓存 key。
  *
+ * `allowFallback === false` 必须进 key：同一批平台「允许兜底」与「禁止兜底」
+ * 算出来的是两份不同结果，共用一个 key 会让「关掉兜底」读到旧缓存。
+ *
  * @param kind 栏目
  * @param platforms 平台集合
+ * @param allowFallback 是否允许跨平台兜底
  */
-function buildCacheKey(kind: FeedKind, platforms: readonly FeedPlatform[]): string {
-    return `${kind}:${platforms.join(",")}`;
+function buildCacheKey(
+    kind: FeedKind,
+    platforms: readonly FeedPlatform[],
+    allowFallback: boolean,
+): string {
+    return `${kind}:${platforms.join(",")}${allowFallback ? "" : ":nofb"}`;
 }
 
 /**
@@ -181,6 +189,7 @@ async function fetchFullFeed(
     kind: FeedKind,
     platforms: readonly FeedPlatform[],
     cacheKey: string,
+    allowFallback: boolean,
 ): Promise<IFeedResult> {
     try {
         const now = deps.now ?? Date.now;
@@ -188,7 +197,7 @@ async function fetchFullFeed(
         const primary = mergeFeedResults(kind, batches, FEED_FETCH_MAX);
 
         let full = primary;
-        if (shouldFallback(platforms, primary.songs, FEED_FETCH_MAX)) {
+        if (allowFallback && shouldFallback(platforms, primary.songs, FEED_FETCH_MAX)) {
             const fallbackBatch = (
                 await fetchFeedBatches(deps, [FEED_FALLBACK_PLATFORM], kind, FEED_FETCH_MAX)
             )[0];
@@ -223,6 +232,13 @@ export interface IFeedLoadOptions {
     platforms?: FeedPlatform[];
     /** 跳过缓存读取（依然会把新结果写回缓存） */
     bypassCache?: boolean;
+    /**
+     * 是否允许「结果不足时补一次 `wy`」的跨平台兜底（默认 `true`，保持历史行为）。
+     *
+     * feed 页的「来源」窗口必须传 `false`：用户在窗口里取消勾选了网易云，
+     * 兜底又把网易云补回来，等于「未勾选的平台也在发请求」。
+     */
+    allowFallback?: boolean;
 }
 
 /**
@@ -271,7 +287,8 @@ export async function loadFeedWith(
 
     try {
         const platforms = normalizePlatforms(options.platforms) ?? deps.getPlatforms();
-        const cacheKey = buildCacheKey(kind, platforms);
+        const allowFallback = options.allowFallback !== false;
+        const cacheKey = buildCacheKey(kind, platforms, allowFallback);
         const now = deps.now ?? Date.now;
 
         if (!options.bypassCache) {
@@ -283,7 +300,7 @@ export async function loadFeedWith(
 
         let pending = inflight.get(cacheKey);
         if (!pending) {
-            pending = fetchFullFeed(deps, kind, platforms, cacheKey);
+            pending = fetchFullFeed(deps, kind, platforms, cacheKey, allowFallback);
             inflight.set(cacheKey, pending);
             const current = pending;
             // 结束后立刻摘掉（失败也不留，下一次调用可以重新发起）
@@ -324,10 +341,12 @@ export async function loadFeed(
 // 纯计算 / 常量 / 类型统一从这里透出，调用方只需要认 "@/renderer/core/home-feed" 一个入口。
 export {
     collectResultPlatforms,
+    collectSongPlatforms,
     FEED_KINDS,
     FEED_SIZE,
     FEED_TITLE,
     formatFeedSource,
+    formatFeedSourceFromPlatforms,
     isFeedKind,
     mergeFeedResults,
     normalizeFeedSize,
@@ -357,10 +376,34 @@ export type { FeedPlatform, ISubscribedSheetLike } from "./platforms";
  */
 export {
     appendDeduped,
+    assembleDailySongs,
     clearDailyAllCache,
     hasLocalLibrary,
     loadDailyAll,
     peekDailyAllCache,
     DAILY_ALL_CACHE_TTL,
+    DAILY_SOURCE_MD,
+    DAILY_SOURCE_PLATFORMS,
+    DEFAULT_DAILY_SOURCES,
+    orderDailyPlatformsByBaseline,
 } from "./daily-all";
 export type { IDailyAllDeps, IDailyAllResult, ILocalLibraryStats } from "./daily-all";
+
+/**
+ * 三栏共用的「来源」配置逻辑（可选来源 / 配置键 / 勾选 / 拖动顺序）。
+ */
+export {
+    buildFeedSourceItems,
+    getFeedSourceConfigKey,
+    getFeedSourceOptions,
+    moveFeedSourceItem,
+    normalizeFeedSources,
+    readFeedSources,
+    serializeFeedSourceItems,
+    toFeedPlatforms,
+    toggleFeedSourceItem,
+} from "./feed-sources";
+export type {
+    FeedSourceConfigKey,
+    IFeedSourceItem,
+} from "./feed-sources";

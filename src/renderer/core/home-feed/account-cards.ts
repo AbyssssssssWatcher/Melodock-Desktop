@@ -66,8 +66,9 @@
  * 1. 已登录平台列表 —— 同一台机器上「只登录 QQ」和「三家都登录」拿到的内容不同；
  * 2. 当前筛选平台 —— `all` 的轮转合并结果与单平台结果不能互相顶替。
  *
- * - 只缓存 `ready`；`needLogin` 缓存 30 秒（挡 StrictMode 双挂载的第二次请求），
- *   登录状态变化由 `onAccountsChanged` 直接清缓存；
+ * - 只缓存 `ready`；`needLogin` **仅在确认未登录时**缓存 30 秒（挡 StrictMode 双挂载的第二次请求），
+ *   已登录平台的 `needLogin`（上游 `auth-required` 抖动）不写负缓存；登录状态变化由
+ *   `onAccountsChanged` 直接清缓存；
  * - `hidden` 不缓存：网络抖一下就锁住整区，比重新请求更糟；
  * - 同一 key 的并发请求合并成一条（`inflight`）。
  */
@@ -91,6 +92,7 @@ import {
     modulesForPlatform,
     type HomeOnlineModuleKey,
 } from "./platform-modules";
+import { getDayIndex } from "./day-seed";
 
 /** 每区最多展示的条数（用户裁决：10） */
 export const ACCOUNT_CARD_LIMIT = 10;
@@ -233,15 +235,21 @@ const accountLoginCheckInFlight = new Set<string>();
  * 只做「该不该发」的判定，不碰网络：已在校验中 / 距上次不足 `minIntervalMs`
  * / 非具体平台（`all` / 空串）都返回 `false`。
  *
+ * `force = true` 时**绕过节流**（等价于把 `minIntervalMs` 当 0），但**在途去重保留**：
+ * 用户主动点「重试 / 重新登录」、或已登录平台却被上游误报 `needLogin` 需要立刻回流时，
+ * 不能被「刚校验过 30 秒」挡住；同一平台的并发校验仍然只发一次。
+ *
  * @param platform 平台 key
  * @param now 当前时间（注入便于单测）
  * @param minIntervalMs 最小间隔
+ * @param force 是否强制（绕过节流，保留在途去重）
  * @returns 是否应该校验
  */
 export function shouldCheckAccountLogin(
     platform: string,
     now: number = Date.now(),
     minIntervalMs: number = ACCOUNT_LOGIN_CHECK_MIN_INTERVAL_MS,
+    force: boolean = false,
 ): boolean {
     if (!platform || platform === "all") {
         return false;
@@ -249,7 +257,8 @@ export function shouldCheckAccountLogin(
     if (accountLoginCheckInFlight.has(platform)) {
         return false;
     }
-    return now - (lastAccountLoginCheckAt.get(platform) ?? 0) >= minIntervalMs;
+    const interval = force ? 0 : minIntervalMs;
+    return now - (lastAccountLoginCheckAt.get(platform) ?? 0) >= interval;
 }
 
 /**
@@ -270,14 +279,18 @@ export function shouldCheckAccountLogin(
  *
  * @param target 当前筛选平台（`all` = 对全部已登录平台各校验一次）
  * @param loggedInPlatforms 当前已登录的平台列表（`syncPlatforms` 刚拿到的）
+ * @param options `force: true` 绕过节流（用户主动重试 / 已登录却 needLogin 时用），
+ *                但同一平台的并发校验仍只发一次
  */
 export function verifyAccountPlatformLogin(
     target: AccountCardPlatform,
     loggedInPlatforms: readonly AccountCardPlatform[],
+    options: { force?: boolean } = {},
 ): void {
+    const force = options.force === true;
     const targets = target === "all" ? loggedInPlatforms : [target];
     for (const platform of targets) {
-        if (!shouldCheckAccountLogin(platform)) {
+        if (!shouldCheckAccountLogin(platform, Date.now(), ACCOUNT_LOGIN_CHECK_MIN_INTERVAL_MS, force)) {
             continue;
         }
         accountLoginCheckInFlight.add(platform);
@@ -291,6 +304,91 @@ export function verifyAccountPlatformLogin(
                 accountLoginCheckInFlight.delete(platform);
             });
     }
+}
+
+/**
+ * 强制回流校验的最小间隔（毫秒）。
+ *
+ * 为什么需要这个「回流闸」而不是直接靠 {@link shouldCheckAccountLogin} 的 30 秒节流：
+ * 强制校验（`force:true`）会绕过那个节流，而校验成功时主进程会 `markLoggedIn` → 广播
+ * `accountsChanged` → 首页清缓存重取四区（`run(true)`）。若该平台持续回 `auth-required`
+ * （账号有效但接口抖动），每次重取都会再次满足「已登录 + needLogin」→ 再强制校验 →
+ * 再广播 → 无限自激，把账号打进风控。这里用**独立于普通节流**的一道闸兜底：
+ * 同一平台此路径最多 30 秒触发一次，保证「一次失败最多回流一次」，不会死循环。
+ */
+const NEED_LOGIN_REVERIFY_MIN_INTERVAL_MS = 30 * 1000;
+
+/** 每个平台最近一次「已登录却 needLogin」强制回流的时间戳（模块级，跨重挂载共享） */
+const lastNeedLoginReverifyAt = new Map<string, number>();
+
+/**
+ * 「已登录平台却返回 needLogin」时，本次取数是否应触发一次**强制**登录态回流。
+ *
+ * 纯判定，不碰网络 / 不改状态，便于单测。判定条件三缺一不可：
+ * 1. 当前是**具体平台**（`all` 没有单一平台可校验）；
+ * 2. 该平台**确实在已登录列表**里（否则「未登录」是真的，不该回流）；
+ * 3. 四区里**至少有一个**区块是 `needLogin`（说明上游这次把已登录账号报成未登录）。
+ *
+ * @param sections 本次四区的原始状态（**降级前**，即尚未经 {@link demoteNeedLoginToError}）
+ * @param platform 当前筛选平台
+ * @param loggedInPlatforms 当前已登录平台
+ * @returns 是否需要触发强制校验
+ */
+export function needsForcedLoginReverify(
+    sections: readonly IAccountCardSection<unknown>[],
+    platform: AccountCardPlatform,
+    loggedInPlatforms: readonly string[],
+): boolean {
+    if (platform === "all") {
+        return false;
+    }
+    if (!loggedInPlatforms.includes(platform)) {
+        return false;
+    }
+    return sections.some((section) => section.status === "needLogin");
+}
+
+/**
+ * 强制回流校验：写「强制回流时间戳」并触发一次 `force:true` 的登录态校验。
+ *
+ * ## 为什么抽成一个函数（谁和谁共用）
+ * 两个入口都必须「一次用户点击最多发一次 checkLogin」：
+ * 1. {@link loadAccountCards} 的「已登录却 needLogin」回流闸；
+ * 2. {@link useAccountCards} 的 `retry()`（用户点「重试」时先验登录再重取）。
+ *
+ * 历史 bug：`retry()` 先自己 `verifyAccountPlatformLogin(force)` 一次，随后 `run()` 触发的
+ * `loadAccountCards` 回流闸又看不到「刚校验过」的记录 → 同一次点击**发两次 checkLogin**。
+ * 现在两边共用同一张 `lastNeedLoginReverifyAt` 时间戳 + 同一个校验调用，天然去重。
+ *
+ * @param platform 目标平台（`all` 时对全部已登录平台各校验一次，无单一平台可闸）
+ * @param loggedInPlatforms 当前已登录平台
+ * @param options `respectThrottle`：
+ *   - `true`（回流闸路径，默认）：距上次不足 {@link NEED_LOGIN_REVERIFY_MIN_INTERVAL_MS}
+ *     则跳过并返回 `false`，防止 `checkLogin → accountsChanged → 重取 → 再校验` 自激；
+ *   - `false`（`retry()` 路径）：用户主动点重试，**总是校验一次**（保留「先验登录再重取」），
+ *     但仍写时间戳，让同一次点击内的回流闸不再重复。
+ * @returns 是否真的发起了校验
+ */
+export function forceReverifyLogin(
+    platform: AccountCardPlatform,
+    loggedInPlatforms: readonly AccountCardPlatform[],
+    options: { respectThrottle?: boolean } = {},
+): boolean {
+    if (platform === "all") {
+        // 没有单一平台可打「强制回流时间戳」，沿用 verify 自身 force 语义（对每个已登录平台各校验一次）
+        verifyAccountPlatformLogin(platform, loggedInPlatforms, { force: true });
+        return true;
+    }
+    const now = Date.now();
+    if (
+        options.respectThrottle !== false &&
+        now - (lastNeedLoginReverifyAt.get(platform) ?? 0) < NEED_LOGIN_REVERIFY_MIN_INTERVAL_MS
+    ) {
+        return false;
+    }
+    lastNeedLoginReverifyAt.set(platform, now);
+    verifyAccountPlatformLogin(platform, loggedInPlatforms, { force: true });
+    return true;
 }
 
 /** 「猜你喜欢」的卡片：账号源可能是歌曲也可能是歌单，带判别字段给 UI 分支 */
@@ -370,19 +468,28 @@ export interface IAccountAlbumSourceItem {
  * `all` **不带** `platform` 字段 —— 下游（`loadAccountFeed`）看到 `undefined` 才会
  * 轮转合并全部已登录平台；传空字符串或 `"all"` 会被当成「只取某家」而查不到东西。
  *
+ * **`featured` 注入日种子**：`dayIndex` 会写进请求，让「推荐」区同一天稳定、跨天变化
+ * （各平台口径见 `loadAccountFeed`）。其它分类不注入 —— 它们本来就没有「每天换一批」的诉求，
+ * 硬塞只会改变既有行为。
+ *
  * @param kind 聚合器分类
  * @param platform 当前筛选平台
  * @param limit 条数上限
+ * @param dayIndex 本地日期天序号（默认 `getDayIndex()`；单测可注入固定值）
  * @returns 可直接交给 `loadAccountFeed` 的请求
  */
 export function buildAccountFeedRequest(
     kind: AccountFeedKindKey,
     platform: AccountCardPlatform,
     limit: number = ACCOUNT_CARD_LIMIT,
+    dayIndex: number = getDayIndex(),
 ): IAccountFeedRequest {
     const request: IAccountFeedRequest = { kind, limit };
     if (platform !== "all") {
         request.platform = platform;
+    }
+    if (kind === "featured") {
+        request.dayIndex = dayIndex;
     }
     return request;
 }
@@ -765,18 +872,26 @@ export function isCacheFresh(
  * - 已登录平台列表**排序后**再拼：登录顺序不该影响命中，但「登录了谁」必须影响；
  * - 筛选平台：`all`（轮转合并）与 `wy`（只有网易云）是两份完全不同的数据。
  *
+ * 第三个可选维度 `dayIndex`：**只对「推荐（guessYouLike）」生效**。它把天序号拼进 key，
+ * 避免跨天首次加载命中昨日缓存（缓存 TTL 只有 5 分钟，但 00:00 前后刚取过的数据会跨天残留）。
+ * 其它区块即使传了 `dayIndex` 也**不进 key** —— 保证它们的缓存行为与改造前逐字一致。
+ *
  * @param kind 区块 key
  * @param platforms 已登录平台（ wy / tx / kg …）
  * @param platform 当前筛选平台
+ * @param dayIndex 本地日期天序号（仅「推荐」使用；其它区块忽略）
  * @returns 缓存 key
  */
 export function accountCardCacheKey(
     kind: AccountCardKind,
     platforms: readonly string[] = [],
     platform: AccountCardPlatform = "all",
+    dayIndex?: number,
 ): string {
     const loggedIn = [...platforms].sort().join(",") || "none";
-    return `${kind}|${loggedIn}|${platform}`;
+    const base = `${kind}|${loggedIn}|${platform}`;
+    const useDay = kind === "guessYouLike" && typeof dayIndex === "number" && Number.isFinite(dayIndex);
+    return useDay ? `${base}|day${Math.floor(dayIndex as number)}` : base;
 }
 
 /** 当前已登录的平台 key（桥缺失 / 请求失败时为空数组） */
@@ -1036,12 +1151,14 @@ export function mergeAccountFeedSheets(
  * 猜你喜欢：平台推送（featured，可能是歌曲也可能是歌单）。
  *
  * @param platform 筛选平台；`all` = 不传，下游轮转合并全部已登录平台
+ * @param dayIndex 本地日期天序号（注入请求，决定各平台的日轮换；默认取当天）
  */
 async function loadFeatured(
     platform: AccountCardPlatform,
+    dayIndex: number = getDayIndex(),
 ): Promise<IAccountCardSection<IFeaturedCardItem>> {
     return toAccountFeedSection(
-        await loadAccountFeed(buildAccountFeedRequest("featured", platform)),
+        await loadAccountFeed(buildAccountFeedRequest("featured", platform, ACCOUNT_CARD_LIMIT, dayIndex)),
     );
 }
 
@@ -1152,12 +1269,17 @@ async function loadRadio(
  * @param key 缓存 key（已含平台维度）
  * @param force 忽略缓存
  * @param loader 真实取数
+ * @param loggedIn 当前请求范围内是否存在已登录平台。
+ *                 `needLogin` 只有在**确认未登录**（`false`）时才写负缓存 —— 已登录平台
+ *                 出现的 `needLogin` 是上游 `auth-required` 抖动（假未登录），
+ *                 若照样缓存 30 秒，会把「一次抖动」固化成「半分钟都显示登录引导 / 读取失败」。
  * @returns 区块状态
  */
 async function withCache<T>(
     key: string,
     force: boolean,
     loader: () => Promise<IAccountCardSection<T>>,
+    loggedIn: boolean,
 ): Promise<IAccountCardSection<T>> {
     const pending = inflight.get(key);
     if (pending && !force) {
@@ -1197,7 +1319,13 @@ async function withCache<T>(
             });
             return servable;
         }
-        if (result.status === "needLogin") {
+        /**
+         * 负缓存只记「**确认未登录**」：平台不在已登录列表时，`needLogin` 才是真的未登录，
+         * 缓存 30 秒挡住 StrictMode 双挂载即可。已登录平台的 `needLogin` 是上游
+         * `auth-required` 抖动（假未登录），**不写**负缓存 —— 否则一次抖动会固化半分钟，
+         * 期间用户重进四区都命中这条假数据。
+         */
+        if (result.status === "needLogin" && !loggedIn) {
             cache.set(key, {
                 at: Date.now(),
                 ttl: NEED_LOGIN_TTL_MS,
@@ -1261,25 +1389,66 @@ export async function loadAccountCards(
     const force = options.force === true;
     const platform = normalizeAccountCardPlatform(options.platform);
     const platforms = await loggedInPlatforms();
+    /**
+     * 本次请求范围内是否「已登录」。
+     *
+     * - 具体平台：该平台在已登录列表里才算已登录（否则它的 `needLogin` 是真的未登录）；
+     * - `all`：只要存在任一已登录平台，`all` 聚合出的 `needLogin` 就只可能是抖动。
+     *
+     * 用于 {@link withCache} 的负缓存判定（见其 `loggedIn` 参数）。
+     */
+    const loggedInForCache =
+        platform === "all" ? platforms.length > 0 : platforms.includes(platform);
+    /**
+     * 本地日期天序号：**同一次加载内算一次**，同时用于「推荐」的缓存 key 与请求注入，
+     * 保证两者读到同一天（避免 00:00 边界前后 key 与请求落到不同天）。
+     */
+    const dayIndex = getDayIndex();
     /** 缓存 key 同时带「已登录平台」和「筛选平台」两个维度 */
     const key = (kind: AccountCardKind): string =>
-        accountCardCacheKey(kind, platforms, platform);
+        accountCardCacheKey(
+            kind,
+            platforms,
+            platform,
+            /** 只有「推荐」带日期维度：跨天不命中昨日缓存，其它区块 key 不变 */
+            kind === "guessYouLike" ? dayIndex : undefined,
+        );
     const wanted = (module: HomeOnlineModuleKey): boolean =>
         shouldLoadAccountCardModule(platform, module);
     const [guessYouLike, userPlaylists, userAlbums, personalFm] = await Promise.all([
         wanted("recommended")
-            ? withCache(key("guessYouLike"), force, () => loadFeatured(platform))
+            ? withCache(key("guessYouLike"), force, () => loadFeatured(platform, dayIndex), loggedInForCache)
             : Promise.resolve(hiddenSection<IFeaturedCardItem>()),
         wanted("playlists")
-            ? withCache(key("userPlaylists"), force, () => loadUserPlaylists(platform))
+            ? withCache(key("userPlaylists"), force, () => loadUserPlaylists(platform), loggedInForCache)
             : Promise.resolve(hiddenSection<IMusic.IMusicSheetItem>()),
         wanted("albumCollections")
-            ? withCache(key("userAlbums"), force, () => loadUserAlbums(platform))
+            ? withCache(key("userAlbums"), force, () => loadUserAlbums(platform), loggedInForCache)
             : Promise.resolve(hiddenSection<IRemoteAlbumBrief>()),
         wanted("radio")
-            ? withCache(key("personalFm"), force, () => loadRadio(platform))
+            ? withCache(key("personalFm"), force, () => loadRadio(platform), loggedInForCache)
             : Promise.resolve(hiddenSection<IMusic.IMusicItem>()),
     ]);
+
+    /**
+     * **登录态回流**：已登录平台却被上游报成 `needLogin`（`auth-required` 抖动 / 会话未就绪）
+     * 时，主动强制校验一次登录态 —— 让主进程用 `checkLogin` 的权威结论纠正（失效则
+     * `markExpired` + 广播、有效则 `markLoggedIn` 补资料），而不是把这半分钟都当成「需要登录」。
+     *
+     * 用一个独立于普通 30 秒节流的「回流闸」（{@link NEED_LOGIN_REVERIFY_MIN_INTERVAL_MS}）
+     * 兜底，保证一次失败最多回流一次，避免 `checkLogin → accountsChanged → 重取 → 再校验`
+     * 的无限自激。
+     */
+    if (
+        needsForcedLoginReverify(
+            [guessYouLike, userPlaylists, userAlbums, personalFm],
+            platform,
+            platforms,
+        )
+    ) {
+        // 与 retry() 共用同一张「强制回流时间戳」，一次点击最多一次 checkLogin（30 秒闸防自激）
+        forceReverifyLogin(platform, platforms as AccountCardPlatform[], { respectThrottle: true });
+    }
 
     /**
      * 有已登录平台时，`needLogin` 一定不是真的「需要登录」——见
@@ -1474,14 +1643,20 @@ export function useAccountCards(): IAccountCardsController {
     }, [applyExternalCooldown, run]);
 
     /**
-     * 「读取失败，请重试」按钮：绕过 60 秒冷却立刻重取当前平台。
+     * 「读取失败，请重试」/「重新登录」按钮：绕过 60 秒冷却立刻重取当前平台。
      *
-     * 与 {@link reload} 的区别只有两点：**不受冷却限制**（失败没消耗配额，锁 60 秒毫无
-     * 意义），且会先把四区置回 loading 让用户看到「在重试」。成功后仍按正常口径打点，
+     * 与 {@link reload} 的区别有三点：**不受冷却限制**（失败没消耗配额，锁 60 秒毫无
+     * 意义）；会先把四区置回 loading 让用户看到「在重试」；**重取前先强制校验一次登录态**
+     * （`force: true` 绕过 30 秒节流）—— 用户点重试本身就是「不信当前登录态 / 数据」的
+     * 明确表达，若失败根因是上游误报的 `needLogin`，这次校验能立刻把结论纠正过来。
+     * 校验是 fire-and-forget（不 await、不阻塞重取）；成功后仍按正常口径打点，
      * 这样后续点顶部「刷新」依旧受冷却保护。
      */
     const retry = useCallback(async (): Promise<void> => {
         setState(createLoadingState());
+        // 先验登录再重取：强制校验一次并写「回流时间戳」；同一次点击里 loadAccountCards 的
+        // 回流闸看到刚写的时间戳会跳过，保证一次点击最多一次 checkLogin（不再双发）。
+        forceReverifyLogin(platformRef.current, platformsRef.current, { respectThrottle: false });
         await run(true, platformRef.current);
     }, [run]);
 

@@ -31,12 +31,12 @@
  * 这里只负责内容，**不自造弹层**（见 `LikedDuplicates/index.tsx`）。
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "react-toastify";
 
 import Base from "@/renderer/components/Modal/templates/Base";
-import { showModal } from "@/renderer/components/Modal";
+import { hideModal, showModal } from "@/renderer/components/Modal";
 import PlatformIcon from "@/renderer/components/PlatformIcon";
 import SvgAsset from "@/renderer/components/SvgAsset";
 import { startDrag } from "@/renderer/components/DragReceiver";
@@ -66,6 +66,49 @@ const DRAG_TAG = "platform-like-order";
  * 弹窗可能被反复打开；同一个失效平台只提示一次，避免每次进来都弹。
  */
 const expiredPromptedPlatforms = new Set<string>();
+
+/**
+ * 弹一次「大范围重置排序」确认（`Reconfirm`），返回用户是否确认。
+ *
+ * ## 为什么每次点「同步」都弹
+ *
+ * 「平台♥️歌曲管理 → 同步」是**大范围操作**：它会按平台顺序重置本地「我喜欢」的整表排序，
+ * 用户此前手动拖出来的歌曲顺序会丢失。所以每次点「同步」都先明确警示一次，避免误触。
+ *
+ * ## 三条结算路径（对齐仓库既有的 `askShrinkDecision` 范式）
+ *
+ * `Reconfirm` 的「取消」按钮走 `onCancel`，但右上角 × / 遮罩 / Esc 等**任何关闭方式**
+ * 只会触发组件卸载（`onClose`）——若只监听 `onCancel` 会永久悬挂。这里用 `settled` guard
+ * 保证「取消 / × / 遮罩 / Esc」一律按**取消（false）**结算，只有点「确认」才 `true`。
+ *
+ * @param title 弹窗标题（调用方给 i18n 文案）
+ * @param content 弹窗正文（调用方给 i18n 文案）
+ * @returns `true` = 用户确认继续；`false` = 取消 / 关闭（**不执行任何重置**）
+ */
+function confirmResetLikedOrder(title: string, content: ReactNode): Promise<boolean> {
+    return new Promise((resolve) => {
+        let settled = false;
+        const finish = (value: boolean): void => {
+            if (settled) {
+                return;
+            }
+            settled = true;
+            resolve(value);
+        };
+        showModal("Reconfirm", {
+            title,
+            content,
+            onCancel: () => finish(false),
+            onConfirm: () => {
+                // 先结算 true 再关窗：卸载触发的 onClose 会被 settled 吞掉
+                finish(true);
+                hideModal();
+            },
+            // 兜底：× / 遮罩 / Esc / 其它 hideModal → 组件卸载 → 按取消结算
+            onClose: () => finish(false),
+        });
+    });
+}
 
 /**
  * 弹窗属性。
@@ -283,7 +326,24 @@ export default function PlatformLikeManagerDialog(props: IPlatformLikeManagerDia
             toast.info(t("like_sync.platform_manager_no_platform"));
             return;
         }
+        /**
+         * **大范围操作：先弹一次确认警示。**
+         *
+         * 点「同步」会按平台顺序重置本地「我喜欢」的整表排序（用户手动拖动的歌曲顺序会丢失）。
+         * 取消 / 关闭（× / 遮罩 / Esc）→ 一律不执行；只有点「确认」才继续。
+         * 自动同步路径不会走到这里，因此不受影响。
+         *
+         * 先 `setBusy(true)` 再弹窗：既禁用「同步」按钮，也防止确认框开着时被重复点击叠加多个弹窗。
+         */
         setBusy(true);
+        const confirmed = await confirmResetLikedOrder(
+            t("like_sync.reset_order_confirm_title"),
+            t("like_sync.reset_order_confirm_desc"),
+        );
+        if (!confirmed) {
+            setBusy(false);
+            return;
+        }
         try {
             // 先把最新的顺序 / 勾选落盘（万一用户是拖完立刻点同步）
             store.save(settings);
@@ -301,6 +361,11 @@ export default function PlatformLikeManagerDialog(props: IPlatformLikeManagerDia
                  */
                 platformOrder: resolvePullPlatformOrder(settings.order),
                 syncEnabled,
+                /**
+                 * 大范围操作（已弹确认）：允许按平台顺序**重置整表排序**。
+                 * 无新增时也会把整表按用户拖拽的平台顺序重排落库（「改顺序后点同步生效」）。
+                 */
+                resetOrder: true,
             });
 
             if (!result.written) {

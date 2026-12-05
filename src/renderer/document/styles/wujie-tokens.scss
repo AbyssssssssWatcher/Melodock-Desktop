@@ -269,7 +269,10 @@ body[data-theme="dark"] {
     --wujie-brandSoft: #{$wj-brand-soft};
 }
 
-// 深色主题覆盖（跟随既有主题机制，MusicFree 用 html[theme="dark"] 或 class）
+// 深色主题覆盖（覆盖 class / body 上的历史选择器）
+// 注意：本工程真实的主题开关是 `core/theme/index.ts` 的 `root.dataset.theme = theme`，
+// 即 `html[data-theme="dark"]`，不是 `html[theme="dark"]`；后者在本工程里永远不命中。
+// 因此这里的无界令牌会在下方 `html[data-theme="dark"]` 块里再补一次（只补 4 个令牌）。
 html[theme="dark"],
 .theme-dark,
 body[data-theme="dark"] {
@@ -285,4 +288,15 @@ body[data-theme="dark"] {
     --wujie-tertiaryText: #{$wj-dark-text-3};
     --wujie-surfaceElevated: #{$wj-dark-surface};
     --wujie-chrome: #{$wj-dark-chrome};
+}
+
+// 深色主题：真实生效的选择器（`core/theme/index.ts` 用 `root.dataset.theme = theme`）
+// 这里只补无界语义令牌，刻意不重复 `--primaryColor / --backgroundColor / --textColor`
+// 等全局令牌 —— 那些已经由 theme/index.ts 的 JS 令牌 + 上面的块负责，
+// 重复覆盖会让「强调色」等用户在设置里选的配色被写死。
+html[data-theme="dark"] {
+    --wujie-surfaceElevated: #{$wj-dark-surface};   // 卡片 / 浮层：亮底 → 暗底
+    --wujie-secondaryText: #{$wj-dark-text-2};      // 次要文字：灰字 → 亮灰
+    --wujie-tertiaryText: #{$wj-dark-text-3};       // 三级文字：更淡的亮灰
+    --wujie-chrome: #{$wj-dark-chrome};             // 侧栏 / 顶栏底
 }

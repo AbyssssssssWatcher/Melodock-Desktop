@@ -138,3 +138,53 @@ export function moveListItemTo<T>(
     next.splice(fromIndex > insertIndex ? insertIndex : insertIndex - 1, 0, list[fromIndex]);
     return next;
 }
+
+/**
+ * 「移动歌曲」：把 `fromIndex` 那条移到「第 `beforeN` 首之前」。
+ *
+ * ## 语义（1-based，按**当前可见列表**计）
+ *
+ * - `beforeN = 1` → 移到最前（成为第 1 首）；
+ * - `beforeN = list.length` → 移到（原来的）最后一首之前；
+ * - `beforeN` 映射到 `moveListItemTo` 的插入位是 **`beforeN - 1`**（0-based）。
+ *
+ * 「等价则不动」：像「移到当前项的下一项之前」这种输入，`moveListItemTo` 会返回一个
+ * **顺序完全一致**的新数组（`from !== insert` 但 splice 后位置没变）。这里做一次全等
+ * 比较，等价时返回 `null`，让调用方**不落库**，避免白写一次歌单顺序。
+ *
+ * 与拖拽共用 `moveListItemTo` 的重排数学；过滤态下由调用方（`Body.applyLikedDisplayOrder`）
+ * 把可见子集的新顺序安全地套回完整列表，隐藏项不动、不丢歌。
+ *
+ * @param list 原列表（不修改；这里是**当前可见列表**，可能被搜索过滤）
+ * @param fromIndex 被移动条目的下标（0-based）
+ * @param beforeN 目标「第 N 首之前」的 N（1-based，合法范围 1..list.length）
+ * @returns 新数组；下标非法 / 无变化（等价）时返回 `null`
+ */
+export function moveListItemBefore<T>(
+    list: readonly T[],
+    fromIndex: number,
+    beforeN: number,
+): T[] | null {
+    if (!Array.isArray(list)) {
+        return null;
+    }
+    if (!Number.isInteger(fromIndex) || fromIndex < 0 || fromIndex >= list.length) {
+        return null;
+    }
+    if (!Number.isInteger(beforeN) || beforeN < 1 || beforeN > list.length) {
+        return null;
+    }
+
+    const next = moveListItemTo(list, fromIndex, beforeN - 1);
+    if (!next) {
+        return null;
+    }
+
+    // 顺序完全一致 = 没有真正移动（例如把当前项移到「它的下一项之前」）
+    for (let index = 0; index < next.length; index += 1) {
+        if (next[index] !== list[index]) {
+            return next;
+        }
+    }
+    return null;
+}

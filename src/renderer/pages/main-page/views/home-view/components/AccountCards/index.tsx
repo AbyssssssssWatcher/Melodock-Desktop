@@ -36,14 +36,17 @@
 
 import { useCallback, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { toast } from "react-toastify";
 import AlbumGrid from "@renderer/pages/main-page/views/artist-view/components/AlbumGrid";
 import MusicSheetlikeItem from "@renderer/components/MusicSheetlikeItem";
 import PlatformLoginPrompt from "@renderer/components/PlatformLoginPrompt";
+import { showModal } from "@renderer/components/Modal";
 import SongTile from "@renderer/components/song-tile";
 import SvgAsset from "@renderer/components/SvgAsset";
 import trackPlayer from "@renderer/core/track-player";
 import {
+    type AccountCardPlatform,
     type AccountCardStatus,
     type IAccountCardsController,
 } from "@renderer/core/home-feed/account-cards";
@@ -99,9 +102,11 @@ function SectionShell(props: {
     action?: React.ReactNode;
     /** `error` 状态下的重试回调（不传则只显示文案、不显示按钮） */
     onRetry?: () => void;
+    /** `error` 状态下的「重新登录」回调（仅在线区块传：打开平台登录弹窗） */
+    onRelogin?: () => void;
     children: React.ReactNode;
 }) {
-    const { title, status, skeleton, onMore, action, onRetry, children } = props;
+    const { title, status, skeleton, onMore, action, onRetry, onRelogin, children } = props;
 
     if (status === "hidden") {
         return null;
@@ -133,7 +138,7 @@ function SectionShell(props: {
             ) : status === "needLogin" ? (
                 <PlatformLoginPrompt platform={null} />
             ) : status === "error" ? (
-                <SectionError title={title} onRetry={onRetry} />
+                <SectionError title={title} onRetry={onRetry} onRelogin={onRelogin} />
             ) : (
                 children
             )}
@@ -144,24 +149,39 @@ function SectionShell(props: {
 /**
  * 区块错误态（**读取失败 ≠ 未登录**）。
  *
- * 已登录平台的请求失败时显示它，而不是把用户导流去登录 —— 用户明明登录着，
- * 再让他「登录」只会困惑。带一个重试按钮（绕过 60 秒冷却，见 `retry()`）。
+ * 已登录平台的请求失败时显示它，而不是直接变成登录引导 —— 用户明明登录着，
+ * 直接导流去登录会困惑。这里同时给两个出口：
+ * - 「重试」：绕过 60 秒冷却重取（见 `retry()`）；
+ * - 「重新登录」：打开该平台的登录弹窗（`showModal("PlatformAuth", { initialPlatform })`），
+ *   交给用户主动决定是否重登（**不**替用户把错误态改写成登录引导）。
  *
- * @param props `title`：区块标题（用于无障碍文案）；`onRetry`：重试回调
+ * @param props `title`：区块标题；`onRetry`：重试回调；`onRelogin`：重新登录回调
  * @returns 错误态元素
  */
-function SectionError(props: { title: string; onRetry?: () => void }) {
-    const { title, onRetry } = props;
+function SectionError(props: { title: string; onRetry?: () => void; onRelogin?: () => void }) {
+    const { title, onRetry, onRelogin } = props;
+    const { t } = useTranslation();
     return (
         <div className="account-cards--error" role="alert">
-            <span className="account-cards--error-text">「{title}」读取失败，请重试</span>
+            <span className="account-cards--error-text">
+                {t("home.account_cards.read_failed", { title })}
+            </span>
             {onRetry ? (
                 <button
                     type="button"
                     className="account-cards--error-retry"
                     onClick={onRetry}
                 >
-                    重试
+                    {t("home.account_cards.retry")}
+                </button>
+            ) : null}
+            {onRelogin ? (
+                <button
+                    type="button"
+                    className="account-cards--error-retry"
+                    onClick={onRelogin}
+                >
+                    {t("home.account_cards.relogin")}
                 </button>
             ) : null}
         </div>
@@ -198,19 +218,37 @@ function SectionSkeleton(props: { variant: "song" | "grid" }) {
 /**
  * 首页内容分区。
  *
- * @param props `controller`：首页唯一的 `useAccountCards()` 实例；`selected`：当前平台选择
+ * @param props `controller`：首页唯一的 `useAccountCards()` 实例；`selected`：当前平台选择；
+ *              `platform`：账号卡片控制器当前的筛选平台（在线区块的「重新登录」按它定位平台）
  * @returns 内容分区
  */
 export default function AccountCards(props: {
     controller: IAccountCardsController;
     selected: HomeSelectedPlatform;
+    platform: AccountCardPlatform;
 }) {
-    const { controller, selected } = props;
+    const { controller, selected, platform } = props;
     const navigate = useNavigate();
     const { state } = controller;
     const { guessYouLike, userPlaylists, userAlbums } = state;
     /** 错误态「重试」按钮：绕过 60 秒冷却立刻重取当前平台 */
     const retry = controller.retry;
+
+    /**
+     * 错误态「重新登录」：打开该平台登录弹窗（与侧栏「添加账号」同一条路径）。
+     *
+     * 仅**具体在线平台**才给（`all` 没有单一平台可预选；MD 本地区块不传这个回调）。
+     * 这不是把错误态改写成登录引导，而是给用户一个主动重登的出口 —— 错误文案与「重试」
+     * 仍然照常展示。
+     */
+    const onRelogin = useMemo<(() => void) | undefined>(() => {
+        if (platform === "all") {
+            return undefined;
+        }
+        return () => {
+            showModal("PlatformAuth", { initialPlatform: platform });
+        };
+    }, [platform]);
 
     /** 「电台」无限播放卡点击后的默认行为（shuffle = 进刷歌 / fixed = 固定播放一批） */
     const defaultPlayMode = useAppConfig("playMusic.defaultPlayMode");
@@ -536,6 +574,7 @@ export default function AccountCards(props: {
                         status={guessYouLike.status}
                         skeleton={featuredSheets.length > featuredSongs.length ? "grid" : "song"}
                         onRetry={retry}
+                        onRelogin={onRelogin}
                         /*
                          * 「播放全部」**只对歌曲流**提供（判定见 `shouldOfferPlayAll`）：
                          * 歌单墙没有「一次播完」的语义，逐张点开才是用户预期。
@@ -604,6 +643,7 @@ export default function AccountCards(props: {
                         status={userPlaylists.status}
                         skeleton="grid"
                         onRetry={retry}
+                        onRelogin={onRelogin}
                     >
                         <div className="account-cards--grid">
                             {userPlaylists.items.map((sheet) => (
@@ -629,6 +669,7 @@ export default function AccountCards(props: {
                         status={userAlbums.status}
                         skeleton="grid"
                         onRetry={retry}
+                        onRelogin={onRelogin}
                         onMore={() => {
                             navigate("/main/account-albums");
                         }}

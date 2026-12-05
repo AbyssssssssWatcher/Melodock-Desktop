@@ -1,4 +1,5 @@
-import { ReactNode, useEffect, useMemo, useState } from "react";
+import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import type { ColumnDef } from "@tanstack/react-table";
 import { toast } from "react-toastify";
 import { useTranslation } from "react-i18next";
 import { RequestStateCode, RepeatMode } from "@/common/constant";
@@ -11,6 +12,7 @@ import { initValue, offsetHeightStore } from "./store";
 import SvgAsset from "@/renderer/components/SvgAsset";
 import { hideModal, showModal } from "@/renderer/components/Modal";
 import MusicSheet, { defaultSheet } from "@/renderer/core/music-sheet";
+import { maybeTriggerAutoMergeOnFavoriteEnter } from "@/renderer/core/like-sync/auto-merge-trigger";
 import trackPlayer from "@renderer/core/track-player";
 import Downloader from "@/renderer/core/downloader";
 import { getMusicSelectionKey } from "@/renderer/components/MusicList";
@@ -43,6 +45,13 @@ interface IMusicSheetlikeViewProps {
      * 不传时同样按「是否在库里」推断。
      */
     canChangeCover?: boolean;
+    /**
+     * 追加到列表末尾的额外列（`MusicList` 的 `extraColumns` 扩展点）。
+     *
+     * 「我喜欢」的「平台」列由 `Body` 自己按歌单 id 挂载；这里只给**其它页面**用
+     * （feed 三页的平台列）。`Body` 里「我喜欢」优先，冲突时忽略本 prop。
+     */
+    extraColumns?: ColumnDef<IMusic.IMusicItem, any>[];
 }
 
 export default function MusicSheetlikeView(props: IMusicSheetlikeViewProps) {
@@ -55,6 +64,7 @@ export default function MusicSheetlikeView(props: IMusicSheetlikeViewProps) {
         hidePlatform,
         canEditMeta: canEditMetaProp,
         canChangeCover: canChangeCoverProp,
+        extraColumns,
     } = props;
 
     /** 是否处于多选模式 */
@@ -64,6 +74,38 @@ export default function MusicSheetlikeView(props: IMusicSheetlikeViewProps) {
     const { t } = useTranslation();
 
     const list = useMemo(() => musicList ?? [], [musicList]);
+
+    /**
+     * 进入「我喜欢」页时，静默触发一次「平台 → MD」自动拉取（问题 4）。
+     *
+     * ## 为什么放在这里
+     *
+     * 「平台『我喜欢』→ 本地」过去只有手动入口（`平台♥️歌曲管理` 弹窗的「同步」按钮），
+     * 用户在网易云 App 新收藏后，MD 不会自动出现。这里补上一个**进页自动触发**：
+     * 当当前歌单是「我喜欢」（`musicSheet.id === defaultSheet.id`）且列表已加载完成
+     * （`state === FINISHED`，避免用空列表去规划导致重复提交）时，静默拉取一次。
+     *
+     * ## 约束（都在 `maybeAutoMergeLiked` / `maybeTriggerAutoMergeOnFavoriteEnter` 内部保证）
+     * - 1 分钟节流：反复进出本页只触发一次（启动那次也共用同一窗口）；
+     * - 仅对**已登录且被勾选**的平台拉取；
+     * - 失败 / 限流**静默**，不弹 toast；
+     * - 与手动「同步」共享 inFlight 去重，不并发重复拉；
+     * - 只加不删、去重仍由 `planLikedMerge` 保证。
+     *
+     * 用 `listRef` 取当前完整列表（列表在合并后会刷新），effect 只依赖
+     * 「是否我喜欢页 / 是否加载完成」，避免列表变化触发反复请求。
+     * 页面条件（是不是「我喜欢」、是否加载完成）由触发模块统一判定，便于单测覆盖。
+     */
+    const listRef = useRef(list);
+    listRef.current = list;
+    const isFavoriteSheet = musicSheet?.id === defaultSheet.id;
+    useEffect(() => {
+        void maybeTriggerAutoMergeOnFavoriteEnter({
+            isFavoriteSheet,
+            pageReady: state === RequestStateCode.FINISHED,
+            readLocalSongs: () => listRef.current,
+        });
+    }, [isFavoriteSheet, state]);
 
     /**
      * 这个歌单在**库里是否真的存在**。
@@ -423,6 +465,7 @@ export default function MusicSheetlikeView(props: IMusicSheetlikeViewProps) {
                 onLoadMore={onLoadMore}
                 options={options}
                 canRemoveSongs={canRemoveSongs}
+                extraColumns={extraColumns}
                 selectable={selecting}
                 selectedKeys={selectedKeys}
                 onSelectionChange={setSelectedKeys}

@@ -271,6 +271,38 @@ interface _IAppConfig {
     /** 刷歌队列每次补拉条数 */
     "recommend.queueRefillSize": number;
 
+    /**
+     * 每日推荐要从哪些来源拉（平台 key + `md`，例 `["wy","tx","kg","bodian","md"]`）。
+     *
+     * 运行时只会与「已登录」的平台取交集：未勾选 / 未登录 / 无日推能力的平台一律不发请求。
+     * 平台取值范围只认有账号日推能力的平台（`wy` / `tx` / `kg` / `bodian`）；
+     * 残留的无效 key 由 `daily-all` 计数告警后忽略（不静默当成 0）。
+     * `md` = MD 自有推荐（本地候选池），**不需要登录**，取消勾选则一首本地池都不补。
+     * 数组顺序 = 用户在「来源」窗口里拖出来的顺序（歌曲按这个顺序分块拼接）。
+     *
+     * 与历史死配置 `recommend.enabled` / `recommend.wy.*` 等**互不相关**，不要混用。
+     */
+    "recommend.dailySources": string[];
+    /**
+     * 「热歌速递」从哪些平台取（`wy` / `tx` / `kg`，顺序即用户拖出来的顺序）。
+     *
+     * 只有这三家实现了 `getFeed`；波点 / MD 没有热歌语义，不在可选范围内。
+     * 显式配置时**不做跨平台兜底**（未勾选的平台一个请求都不发）。
+     */
+    "recommend.hotSources": string[];
+    /**
+     * 「新歌推荐」从哪些平台取（`wy` / `tx` / `kg`，顺序即用户拖出来的顺序）。
+     *
+     * 口径与 {@link "recommend.hotSources"} 完全一致。
+     */
+    "recommend.newSources": string[];
+    /**
+     * 每日推荐里 MD 自有（本地/听歌历史）日推条数，默认 30。
+     *
+     * 未登录时仍固定用 30（guest 口径，不读本字段）；仅登录态下补充的本地池条数走本字段。
+     */
+    "recommend.dailyLocalCount": number;
+
     /** [darwin only] 显示状态栏歌词 */
     "lyric.enableStatusBarLyric": boolean;
     /** 显示桌面歌词 */

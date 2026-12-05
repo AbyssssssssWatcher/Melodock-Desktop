@@ -20,6 +20,7 @@
  */
 
 import { dedupeByNormKey } from "@renderer/core/music-sheet/aggregate-dedupe";
+import { getPlatformName } from "@/common/platform-meta";
 import {
     FEED_PLATFORMS,
     FEED_PLATFORM_LABEL,
@@ -160,6 +161,71 @@ export function collectResultPlatforms(
         }
     }
     return platforms;
+}
+
+/**
+ * 来源副标题里平台的固定展示顺序（含波点）。
+ *
+ * ⚠️ 波点**不是 feed 平台**（不在 `FEED_PLATFORMS`），但每日推荐会含波点的歌，
+ * 副标题必须如实显示「波点」。所以这里单列一条「来源展示顺序」，与 `FEED_PLATFORMS` 无关。
+ */
+const SOURCE_PLATFORM_ORDER = ["wy", "tx", "kg", "bodian"] as const;
+
+/**
+ * 统计一组歌里「实际出现的平台」（**任意平台 key**，含波点等非 feed 平台）。
+ *
+ * 与 {@link collectResultPlatforms} 的区别：那个只收 `FEED_PLATFORMS`（wy/tx/kg），
+ * 用于公开 feed 副标题；本函数服务于**每日推荐**——它可能只有波点的歌，若也按
+ * `FEED_PLATFORMS` 收就会得到空数组，进而被 `formatFeedSource` 的三家空兜底糊弄。
+ *
+ * 顺序：`wy → tx → kg → bodian` 优先，其余平台按首次出现顺序。
+ *
+ * @param songs 歌曲列表
+ * @returns 平台 key 列表（去重，保持展示顺序）
+ */
+export function collectSongPlatforms(songs: readonly IMusic.IMusicItem[]): string[] {
+    const present = new Set<string>();
+    for (const song of songs ?? []) {
+        if (song && typeof song.platform === "string" && song.platform) {
+            present.add(song.platform);
+        }
+    }
+    const ordered: string[] = [];
+    for (const key of SOURCE_PLATFORM_ORDER) {
+        if (present.delete(key)) {
+            ordered.push(key);
+        }
+    }
+    // 其余平台按首次出现顺序附在末尾
+    for (const song of songs ?? []) {
+        const platform = song?.platform;
+        if (typeof platform === "string" && present.delete(platform)) {
+            ordered.push(platform);
+        }
+    }
+    return ordered;
+}
+
+/**
+ * 生成「来自 网易云 · QQ音乐 · 波点」副标题（**每日推荐专用**）。
+ *
+ * 与 {@link formatFeedSource} 的关键区别：**没有平台时返回空串，不回退成全家桶**。
+ * 每日推荐不能把「仅波点」显示成「网易云·QQ·酷狗」—— 那是误导。平台名走
+ * `getPlatformName`（含波点在内的通用映射），未知平台退回原 key。
+ *
+ * @param platforms 实际来源平台（通常来自 {@link collectSongPlatforms} 的结果）
+ */
+export function formatFeedSourceFromPlatforms(platforms: readonly string[]): string {
+    const unique: string[] = [];
+    for (const platform of platforms ?? []) {
+        if (typeof platform === "string" && platform && !unique.includes(platform)) {
+            unique.push(platform);
+        }
+    }
+    if (!unique.length) {
+        return "";
+    }
+    return `来自 ${unique.map((platform) => getPlatformName(platform)).join(" · ")}`;
 }
 
 /**

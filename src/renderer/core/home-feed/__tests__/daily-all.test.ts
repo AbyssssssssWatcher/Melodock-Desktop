@@ -23,16 +23,26 @@ import assert from "node:assert/strict";
 
 import {
     appendDeduped,
+    assembleDailySongs,
     capPerPlatform,
     clearDailyAllCache,
     filterByPlatforms,
     filterOutIdentities,
     hasLocalLibrary,
     loadDailyAll,
+    orderDailyPlatformsByBaseline,
+    resolveDailySources,
     type IDailyAllDeps,
 } from "../daily-all";
 import { getSongIdentity } from "@renderer/core/music-sheet/aggregate-dedupe";
 import type { FeedKind } from "../merge";
+
+test("25. orderDailyPlatformsByBaseline：去重偏好按固定基线顺序，不随勾选顺序漂移", () => {
+    // 用户先勾 tx 再勾 wy → 去重偏好仍按 wy → tx（同曲保留哪条稳定）
+    assert.deepEqual(orderDailyPlatformsByBaseline(["tx", "wy"]), ["wy", "tx"]);
+    assert.deepEqual(orderDailyPlatformsByBaseline(["bodian", "kg", "wy"]), ["wy", "kg", "bodian"]);
+    assert.deepEqual(orderDailyPlatformsByBaseline([]), []);
+});
 
 /** 造一批歌 */
 function makeSongs(
@@ -106,6 +116,7 @@ function makeDeps(
                   },
         getFavoriteIdentities: overrides.getFavoriteIdentities ?? (async () => new Set<string>()),
         now: overrides.now,
+        getConfig: overrides.getConfig,
     };
     return { deps, log };
 }
@@ -159,7 +170,7 @@ test("2. 跨平台同曲被合并成一条（登录平台顺序决定留哪条�
     assert.deepEqual(result.platforms, ["wy", "tx"]);
 });
 
-test("3. 登录账号后只补 10 首本地池（排在平台日推尾部）", async () => {
+test("3. 登录账号后补 30 首本地池（默认 dailyLocalCount，排在平台日推尾部）", async () => {
     clearDailyAllCache();
     const { deps, log } = makeDeps({
         getAccounts: async () => ["wy"],
@@ -173,13 +184,13 @@ test("3. 登录账号后只补 10 首本地池（排在平台日推尾部）", a
 
     const result = await loadDailyAll(deps);
 
-    assert.equal(result.localCount, 10);
-    assert.equal(result.songs.length, 40);
+    assert.equal(result.localCount, 30);
+    assert.equal(result.songs.length, 60);
     // 前 30 首仍是平台日推
     assert.ok(result.songs.slice(0, 30).every((song) => song.platform === "wy"));
     assert.ok(result.songs.slice(30).every((song) => song.platform === "tx"));
-    // 出池时把已存在的歌传成排除集，且只要 10 首
-    assert.equal(log.pool[0].limit, 10);
+    // 出池时把已存在的歌传成排除集，且默认要 30 首
+    assert.equal(log.pool[0].limit, 30);
     assert.ok(log.pool[0].exclude.has("wy|wy-0"));
     assert.equal(result.usedHotFallback, false);
 });
@@ -495,7 +506,7 @@ test("17. 某平台整份都是已收藏 → 保留该平台（否则平台从�
     assert.deepEqual(result.platforms, ["wy", "tx"]);
 });
 
-test("18. 三平台各 30 首 + 本地 10 首 = 100 首（总上限正好够）", async () => {
+test("18. 三平台各 30 首 + 本地 30 首 = 120 首（总数上限随平台数放宽）", async () => {
     clearDailyAllCache();
     const { deps } = makeDeps({
         getAccounts: async () => ["wy", "tx", "kg"],
@@ -506,10 +517,280 @@ test("18. 三平台各 30 首 + 本地 10 首 = 100 首（总上限正好够）"
 
     const result = await loadDailyAll(deps);
 
-    assert.equal(result.localCount, 10);
-    assert.equal(result.songs.length, 100);
+    assert.equal(result.localCount, 30);
+    assert.equal(result.songs.length, 120);
     for (const platform of ["wy", "tx", "kg"]) {
         assert.equal(result.songs.filter((song) => song.platform === platform).length, 30);
     }
     assert.deepEqual(result.platforms, ["wy", "tx", "kg"]);
+});
+
+/* ------------------------------------------------------------------ */
+/* U6：每日推荐来源勾选 + 本地条数                                        */
+/* ------------------------------------------------------------------ */
+
+test("19. resolveDailySources：勾选交集 / 未登录 / 无效 key / 去重", () => {
+    // 合法且已登录 → 进入 platforms（按 dailySources 顺序）
+    const a = resolveDailySources(["wy", "tx"], ["wy", "tx", "kg"]);
+    assert.deepEqual(a.platforms, ["wy", "tx"]);
+    assert.deepEqual(a.invalidKeys, []);
+    assert.deepEqual(a.notLoggedInKeys, []);
+    assert.equal(a.mdSelected, false);
+
+    // 合法但未登录 → notLoggedInKeys（不算无效）
+    const b = resolveDailySources(["wy", "tx", "kg"], ["wy"]);
+    assert.deepEqual(b.platforms, ["wy"]);
+    assert.deepEqual(b.invalidKeys, []);
+    assert.deepEqual(b.notLoggedInKeys, ["tx", "kg"]);
+
+    // 未知 / 无日推能力（汽水 qishui / 酷我 kw）→ invalidKeys
+    const c = resolveDailySources(["wy", "qishui", "kw"], ["wy", "qishui"]);
+    assert.deepEqual(c.platforms, ["wy"]);
+    assert.deepEqual(c.invalidKeys, ["qishui", "kw"]);
+
+    // 重复 key 只算一次；空串 / 非字符串忽略
+    const d = resolveDailySources(["wy", "wy", "", 123 as unknown as string], ["wy"]);
+    assert.deepEqual(d.platforms, ["wy"]);
+    assert.deepEqual(d.invalidKeys, []);
+
+    // 空配置 → 什么都不请求
+    assert.deepEqual(resolveDailySources(undefined, ["wy"]).platforms, []);
+});
+
+test("19b. resolveDailySources：md 不需要登录，进 order 不进 platforms", () => {
+    // md 排在最前 → order 里也在最前（列表顺序跟着拖动走）
+    const a = resolveDailySources(["md", "wy"], ["wy"]);
+    assert.deepEqual(a.platforms, ["wy"]);
+    assert.equal(a.mdSelected, true);
+    assert.deepEqual(a.order, ["md", "wy"]);
+    assert.deepEqual(a.invalidKeys, []);
+
+    // 没登录任何平台但勾了 md → 仍然可用（本地候选池）
+    const b = resolveDailySources(["md", "wy"], []);
+    assert.deepEqual(b.platforms, []);
+    assert.equal(b.mdSelected, true);
+    assert.deepEqual(b.order, ["md"]);
+    assert.deepEqual(b.notLoggedInKeys, ["wy"]);
+
+    // 只勾平台、没勾 md → 本地池一首都不补
+    const c = resolveDailySources(["wy"], ["wy"]);
+    assert.equal(c.mdSelected, false);
+    assert.deepEqual(c.order, ["wy"]);
+});
+
+test("19c. assembleDailySongs：按来源顺序分块拼接，MD 可以夹在平台中间", () => {
+    const wy = makeSongs("wy", 2);
+    const tx = makeSongs("tx", 2);
+    const md = makeSongs("local", 2, "pool");
+
+    // md 拖到 wy 与 tx 之间
+    assert.deepEqual(
+        assembleDailySongs(["wy", "md", "tx"], [...wy, ...tx], md).map((song) => song.platform),
+        ["wy", "wy", "local", "local", "tx", "tx"],
+    );
+    // md 拖到最后
+    assert.deepEqual(
+        assembleDailySongs(["wy", "tx", "md"], [...wy, ...tx], md).map((song) => song.platform),
+        ["wy", "wy", "tx", "tx", "local", "local"],
+    );
+    // order 之外的平台（公共兜底带进来的）按原顺序附在末尾，绝不丢歌
+    assert.deepEqual(
+        assembleDailySongs(["wy"], [...wy, ...tx], []).map((song) => song.platform),
+        ["wy", "wy", "tx", "tx"],
+    );
+    // 同一个 order 之外平台的**全部**歌曲都要附上（推一首就标记已放置会整段丢歌）
+    assert.deepEqual(
+        assembleDailySongs([], [...wy, ...tx], []).map((song) => song.platform),
+        ["wy", "wy", "tx", "tx"],
+    );
+});
+
+test("20. 未勾选的平台一个请求都不发（勾选交集）", async () => {
+    clearDailyAllCache();
+    const { deps, log } = makeDeps({
+        getAccounts: async () => ["wy", "tx"],
+        getConfig: () => ({ dailySources: ["wy"], dailyLocalCount: 30 }),
+        pickPool: async () => [],
+        hasLocal: async () => true,
+    });
+
+    const result = await loadDailyAll(deps);
+
+    assert.deepEqual(log.daily.map((item) => item.platform), ["wy"]);
+    assert.deepEqual(result.platforms, ["wy"]);
+});
+
+test("21. 勾选但未登录的平台被剔除，不发请求", async () => {
+    clearDailyAllCache();
+    const { deps, log } = makeDeps({
+        getAccounts: async () => ["wy"],
+        getConfig: () => ({ dailySources: ["wy", "tx"], dailyLocalCount: 30 }),
+        pickPool: async () => [],
+        hasLocal: async () => true,
+    });
+
+    const result = await loadDailyAll(deps);
+
+    assert.deepEqual(log.daily.map((item) => item.platform), ["wy"]);
+    assert.deepEqual(result.platforms, ["wy"]);
+});
+
+test("22. 登录态本地池条数读 recommend.dailyLocalCount（可配置，非写死 30）", async () => {
+    clearDailyAllCache();
+    const { deps, log } = makeDeps({
+        getAccounts: async () => ["wy"],
+        getConfig: () => ({ dailySources: ["wy", "md"], dailyLocalCount: 12 }),
+        fetchDaily: async (platform) => makeSongs(platform, 30, "wy"),
+        pickPool: async (limit, exclude) => {
+            log.pool.push({ limit, exclude });
+            return makeSongs("local", 40, "pool");
+        },
+        hasLocal: async () => true,
+    });
+
+    const result = await loadDailyAll(deps);
+
+    assert.equal(log.pool[0].limit, 12);
+    assert.equal(result.localCount, 12);
+    assert.equal(result.songs.length, 42);
+});
+
+test("22b. 没勾 MD → 本地池一首都不补（连出池请求都不发）", async () => {
+    clearDailyAllCache();
+    const { deps, log } = makeDeps({
+        getAccounts: async () => ["wy"],
+        getConfig: () => ({ dailySources: ["wy"], dailyLocalCount: 30 }),
+        fetchDaily: async (platform) => makeSongs(platform, 30, "wy"),
+        pickPool: async (limit, exclude) => {
+            log.pool.push({ limit, exclude });
+            return makeSongs("local", 40, "pool");
+        },
+        hasLocal: async () => true,
+    });
+
+    const result = await loadDailyAll(deps);
+
+    assert.equal(log.pool.length, 0);
+    assert.equal(result.localCount, 0);
+    assert.equal(result.songs.length, 30);
+    // 没贡献歌曲的来源不进 sources
+    assert.deepEqual(result.sources, ["wy"]);
+});
+
+test("22c. 一个可用来源都没有（平台未登录 + 未勾 MD）→ 空结果并告警，不偷偷换默认", async () => {
+    clearDailyAllCache();
+    const warnings: string[] = [];
+    const originalWarn = console.warn;
+    console.warn = (...args: unknown[]) => {
+        warnings.push(args.map((item) => String(item)).join(" "));
+    };
+    try {
+        const { deps, log } = makeDeps({
+            getAccounts: async () => [],
+            getConfig: () => ({ dailySources: ["wy"], dailyLocalCount: 30 }),
+            pickPool: async () => makeSongs("local", 40, "pool"),
+            hasLocal: async () => true,
+        });
+
+        const result = await loadDailyAll(deps);
+
+        assert.deepEqual(result.songs, []);
+        assert.deepEqual(result.sources, []);
+        assert.equal(log.daily.length, 0);
+        assert.equal(log.pool.length, 0);
+        assert.ok(
+            warnings.some((line) => line.includes("没有任何可用来源")),
+            `期望出现「没有可用来源」告警，实际: ${JSON.stringify(warnings)}`,
+        );
+    } finally {
+        console.warn = originalWarn;
+    }
+});
+
+test("22d. 拖动顺序决定列表顺序：MD 拖到平台前面，MD 块就排在前面", async () => {
+    clearDailyAllCache();
+    const { deps } = makeDeps({
+        getAccounts: async () => ["wy"],
+        getConfig: () => ({ dailySources: ["md", "wy"], dailyLocalCount: 5 }),
+        fetchDaily: async (platform) => makeSongs(platform, 3, "wy"),
+        pickPool: async () => makeSongs("local", 5, "pool"),
+        hasLocal: async () => true,
+    });
+
+    const result = await loadDailyAll(deps);
+
+    assert.equal(result.localCount, 5);
+    // 前 5 首是本地池（md 块），后 3 首才是网易云
+    assert.ok(result.songs.slice(0, 5).every((song) => song.platform === "local"));
+    assert.ok(result.songs.slice(5).every((song) => song.platform === "wy"));
+    // sources 按勾选顺序，且只列真正出了歌的来源
+    assert.deepEqual(result.sources, ["md", "wy"]);
+});
+
+test("22e. sources 只列真正贡献了歌曲的来源（勾了但没出歌的不算）", async () => {
+    clearDailyAllCache();
+    const { deps } = makeDeps({
+        getAccounts: async () => ["wy", "tx"],
+        getConfig: () => ({ dailySources: ["wy", "tx", "md"], dailyLocalCount: 30 }),
+        fetchDaily: async (platform) => (platform === "wy" ? makeSongs("wy", 3) : []),
+        pickPool: async () => [],
+        hasLocal: async () => true,
+    });
+
+    const result = await loadDailyAll(deps);
+
+    // tx 一首没出、md 池子空 → 都不进 sources
+    assert.deepEqual(result.sources, ["wy"]);
+});
+
+test("23. 残留无效 key（无日推能力）不请求且计数告警", async () => {
+    clearDailyAllCache();
+    const warnings: string[] = [];
+    const originalWarn = console.warn;
+    console.warn = (...args: unknown[]) => {
+        warnings.push(args.map((item) => String(item)).join(" "));
+    };
+    try {
+        const { deps, log } = makeDeps({
+            getAccounts: async () => ["wy"],
+            getConfig: () => ({ dailySources: ["wy", "qishui"], dailyLocalCount: 30 }),
+            pickPool: async () => [],
+            hasLocal: async () => true,
+        });
+
+        const result = await loadDailyAll(deps);
+
+        // 汽水无日推能力 → 不请求
+        assert.deepEqual(log.daily.map((item) => item.platform), ["wy"]);
+        assert.deepEqual(result.platforms, ["wy"]);
+        // 必须计数告警，且点出无效 key
+        assert.ok(
+            warnings.some((line) => line.includes("1 个无效平台 key") && line.includes("qishui")),
+            `期望出现无效 key 告警，实际: ${JSON.stringify(warnings)}`,
+        );
+    } finally {
+        console.warn = originalWarn;
+    }
+});
+
+test("24. 配置指纹变化 → 60 秒缓存立即失效（改来源不用等 / 换一批）", async () => {
+    clearDailyAllCache();
+    let config: { dailySources: string[]; dailyLocalCount: number } = {
+        dailySources: ["wy"],
+        dailyLocalCount: 30,
+    };
+    const { deps, log } = makeDeps({
+        getAccounts: async () => ["wy", "tx"],
+        getConfig: () => ({ ...config, dailySources: [...config.dailySources] }),
+        pickPool: async () => [],
+        hasLocal: async () => true,
+    });
+
+    await loadDailyAll(deps);
+    assert.deepEqual(log.daily.map((item) => item.platform), ["wy"]);
+
+    // 改配置后（TTL 内）应重新取数，命中 tx
+    config = { dailySources: ["tx"], dailyLocalCount: 30 };
+    await loadDailyAll(deps);
+    assert.deepEqual(log.daily.map((item) => item.platform), ["wy", "tx"]);
 });

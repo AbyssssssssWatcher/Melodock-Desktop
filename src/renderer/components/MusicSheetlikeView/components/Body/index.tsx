@@ -1,4 +1,5 @@
 import MusicList, { getMusicSelectionKey } from "@/renderer/components/MusicList";
+import type { ColumnDef } from "@tanstack/react-table";
 import "./index.scss";
 import SvgAsset from "@/renderer/components/SvgAsset";
 import {
@@ -65,6 +66,12 @@ interface IProps {
         exit: () => void;
         toggleAll: () => void;
     };
+    /**
+     * 调用方追加的额外列（feed 三页的「平台」列）。
+     *
+     * 「我喜欢」自己的平台列优先级更高：两者同时存在时以「我喜欢」为准。
+     */
+    extraColumns?: ColumnDef<IMusic.IMusicItem, any>[];
 }
 export default function Body(props: IProps) {
     const {
@@ -78,6 +85,7 @@ export default function Body(props: IProps) {
         selectedKeys,
         onSelectionChange,
         selection,
+        extraColumns: extraColumnsProp,
     } = props;
 
     const [inputSearch, setInputSearch] = useState("");
@@ -167,8 +175,9 @@ export default function Body(props: IProps) {
      * - 「重复」列已删除，换成「平台」列（用户反馈「重复」语义不好）；
      * - **不再只在有重复时才出现** —— 每一行都要能看出「同步到哪家 / 只在本地」，
      *   所以「我喜欢」只要有歌就挂这一列；
-     * - 其它歌单页（平台歌单 / 专辑 / 榜单 / feed）返回 `undefined`，列模型与改造前
-     *   **完全一致**（不增加列、不触发横向滚动）。
+     * - 其它歌单页（平台歌单 / 专辑 / 榜单 / feed）默认返回 `undefined`，列模型与改造前
+     *   **完全一致**（不增加列、不触发横向滚动）；feed 三页要平台列时由调用方通过
+     *   `extraColumns` 传进来。
      *
      * `MusicList` 的列模型以数组身份为依赖，所以必须 `useMemo`；
      * `sourceRecordVersion` 进依赖是**故意的**：同步结果落地后要让整列重算，
@@ -177,7 +186,7 @@ export default function Body(props: IProps) {
      */
     const extraColumns = useMemo(() => {
         if (!isFavoriteSheet) {
-            return undefined;
+            return extraColumnsProp;
         }
         return [
             createLikedPlatformColumn({
@@ -186,7 +195,7 @@ export default function Body(props: IProps) {
                     t(`like_sync.platform.${platform}`, { defaultValue: platform }),
             }),
         ];
-    }, [isFavoriteSheet, t, sourceRecordVersion]);
+    }, [isFavoriteSheet, t, sourceRecordVersion, extraColumnsProp]);
 
     /**
      * 「清理重复项」：**必须由用户显式触发**，默认不删任何东西。
@@ -325,7 +334,7 @@ export default function Body(props: IProps) {
                     selectable={selectable}
                     selectedKeys={selectedKeys}
                     onSelectionChange={onSelectionChange}
-                    /** 「平台」列：只在「我喜欢」挂载（其它歌单传 `undefined`，列模型保持原样） */
+                    /** 「平台」列：「我喜欢」自带；其它页面（feed 三页）由调用方传入 */
                     extraColumns={extraColumns}
                     /**
                      * 可拖动排序 = 「收藏语义」的歌单（我喜欢 / 我的收藏 / 本地歌单）。

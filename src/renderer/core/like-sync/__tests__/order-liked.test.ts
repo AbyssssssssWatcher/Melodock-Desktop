@@ -434,7 +434,7 @@ test("[order-items] 空输入 / 脏值不抛异常", () => {
     assert.deepEqual(keysOf(orderLikedItemsByTimeline([song("wy", "w1", "一"), null, undefined])), ["wy:w1"]);
 });
 
-test("[run] 合并后整表复排：writeOrder 收到的顺序 = 时间轴顺序（★ 用户反馈的『排序变乱』）", async () => {
+test("[run] 合并后整表复排：本次新增整体置顶、旧条目相对顺序不变（★ 用户反馈的『同步进来的歌要置顶』）", async () => {
     const written: IMusic.IMusicItem[][] = [];
     const ordered: IMusic.IMusicItem[][] = [];
     const deps: ILikedMergeDeps = {
@@ -474,8 +474,8 @@ test("[run] 合并后整表复排：writeOrder 收到的顺序 = 时间轴顺序
     assert.equal(ordered.length, 1, "合并成功后必须复排一次（且只一次）");
     assert.deepEqual(
         keysOf(ordered[0]),
-        ["wy:w2", "wy:w1", "tx:t1", "tx:t2", "kg:k1"],
-        "整表变成『wy 块 → tx 块 → kg 块』：新歌在同平台内排在旧歌之前",
+        ["wy:w2", "kg:k1", "tx:t1", "wy:w1", "tx:t2"],
+        "本次新增（wy:w2, kg:k1）整体置顶；旧条目按原相对顺序 [tx:t1, wy:w1, tx:t2] 跟随，不再按平台分桶",
     );
     assert.deepEqual(
         [...keysOf(ordered[0])].sort(),

@@ -602,9 +602,9 @@ async function resolvePlaylistTracks(params: Record<string, unknown>): Promise<u
 /**
  * 推荐：每日推荐（MeloDock 已有的多平台日推聚合）。
  *
- * **不要再切片**：`loadDailyAll` 已按 `DAILY_TOTAL_LIMIT = 100` 收口
- * （3 平台 × 30 + 本地 10，见 `core/home-feed/daily-all.ts`）。
- * 这里再 `slice(0, 60)` 会把第 61~100 首吞掉，F 的日推比 MD 首页少 40 首。
+ * **不要再切片**：`loadDailyAll` 已按「命中平台数 × 30 + 本地目标数」动态收口
+ * （本地目标读 `recommend.dailyLocalCount`，默认 30，见 `core/home-feed/daily-all.ts`）。
+ * 这里再 `slice(0, 60)` 会把尾部的歌吞掉，F 的日推比 MD 首页少。
  *
  * ## 为什么走 `loadDailyShared()` 而不是直接 `loadDailyAll()`
  *

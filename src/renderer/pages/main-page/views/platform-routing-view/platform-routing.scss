@@ -168,6 +168,16 @@
 }
 
 /**
+ * 左右两列各自滚动，轨道底部同样会被悬浮的播放栏（absolute，盖住底部
+ * `--appMusicBarHeight`=123px）遮住 → 轨道底部缩进播放栏高度。
+ * 顶部在页内 header 之下，不受顶栏（`.page-container` 已处理）影响，故不设 margin-top。
+ */
+.platform-routing--platform-column::-webkit-scrollbar-track,
+.platform-routing--detail-pane::-webkit-scrollbar-track {
+    margin-bottom: var(--appMusicBarHeight, 123px);
+}
+
+/**
  * 左列平台卡（W3 放大）：
  * - 手柄 + 图标 + 名称 + 源数量 + 3 项运行统计 + 徽章 + 开关；
  * - 比 V2 的紧凑卡更高/更宽松（padding 16/18、名称 15px、图标 24），

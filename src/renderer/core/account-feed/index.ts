@@ -39,6 +39,7 @@
 import PlatformAdapter from "@shared/platform-adapter/renderer";
 import PlatformAuth from "@shared/platform-auth/renderer";
 import { rotateWindow } from "@renderer/utils/rotate-window";
+import { nonNegativeMod, shuffleByDay } from "@renderer/core/home-feed/day-seed";
 import type {
     AccountFeedKind,
     IAccountAlbumPage,
@@ -113,6 +114,19 @@ export interface IAccountFeedRequest {
      * 与改造前逐字一致。
      */
     rotateRound?: number;
+    /**
+     * 本地日期种子（**仅 `featured` 用**，由首页 `account-cards` 注入）。
+     *
+     * 目的：让「推荐」区**同一天内稳定、跨天变化**（用户 2026-12-05 拍板「两者都要」：
+     * 账号个性化 + 每日轮换）。各平台的口径见 {@link loadAccountFeed}：
+     * - `tx`：本地轮转窗口起点 += `dayIndex % 可用窗口数`（保留手动 `rotateRound` 叠加）；
+     * - `kg`：歌单广场页码 += `dayIndex % 20`（原来恒第 1 页）；
+     * - `qishui` / `bodian`：对返回歌单按天确定性打乱（无分页）；
+     * - `wy`：**刻意不用**（保留其天然个性化轮换，见 {@link loadAccountFeed} 注释）。
+     *
+     * **不传 = 与改造前逐字一致**：Folia / 刷歌等其它调用方不受影响，只有首页会带它。
+     */
+    dayIndex?: number;
 }
 
 /** 带平台角标的条目 */
@@ -282,6 +296,55 @@ export function normalizeAccountFeedRotateRound(value: unknown): number {
         return 0;
     }
     return Math.floor(numeric);
+}
+
+/**
+ * 归一化本地日期种子（**仅 `featured` 用**）。
+ *
+ * `undefined` / `null` / 非法数字一律回 `null`（= **不使用**日轮换，与改造前逐字一致）；
+ * 合法值向下取整（天序号本质是整数，可为负）。
+ *
+ * @param value 原始值
+ * @returns 合法天序号；未提供 / 非法返回 null
+ */
+export function normalizeAccountFeedDayIndex(value: unknown): number | null {
+    if (value === undefined || value === null) {
+        return null;
+    }
+    const numeric = typeof value === "number" ? value : Number(value);
+    if (!Number.isFinite(numeric)) {
+        return null;
+    }
+    return Math.floor(numeric);
+}
+
+/**
+ * 酷狗歌单广场的页数上限（用于把日种子映射成 `0..19` 的日偏移）。
+ *
+ * 与 `adapters/kg.ts` 的 `KG_SQUARE_MAX_PAGES`（=20）保持一致：那边对 `page` 会再做
+ * `((page-1) % 20) + 1` 的绕回，所以这里只要给出一个落在 `0..19` 的偏移即可。
+ * 说明：两处各有一份「20」是**跨进程**（renderer vs main adapter）无法直接共享常量所致，
+ * 语义单一（歌单广场页数），改上游页数时两处需同步。
+ */
+const KG_SQUARE_ROTATION_PAGES = 20;
+
+/**
+ * 对「无分页」平台的 `featured` 结果按天确定性打乱（同日同序、跨天变）。
+ *
+ * 汽水（`feed_modes` 场景）/ 波点（`recommendations`）的推荐列表本身是固定顺序、
+ * 不按天变；直接打乱即可在不改上游的前提下让「同一天稳定、跨天换一批」。
+ * 条数 <= 1 或不可用页原样返回。
+ *
+ * @param source 平台返回的一页
+ * @param dayIndex 天序号（打乱种子）
+ * @returns 打乱后的页（其它字段原样保留）
+ */
+function shuffleFeaturedPage<T extends IAccountFeedPage>(source: T, dayIndex: number): T {
+    const items = Array.isArray(source?.items) ? source.items : [];
+    if (items.length <= 1) {
+        return source;
+    }
+    return { ...source, items: shuffleByDay(items, dayIndex) };
 }
 
 /**
@@ -578,6 +641,11 @@ export async function loadAccountFeed(
      * 其它分类恒 0（= 不轮转，与改造前逐字一致）。
      */
     const rotateRound = kind === "featured" ? normalizeAccountFeedRotateRound(request?.rotateRound) : 0;
+    /**
+     * 本地日期种子：**只对 `featured` 生效**，不传 = null（各平台行为与改造前逐字一致）。
+     * 具体口径见 {@link IAccountFeedRequest.dayIndex} 与下面各平台分支。
+     */
+    const dayIndex = kind === "featured" ? normalizeAccountFeedDayIndex(request?.dayIndex) : null;
     const deps: IAccountFeedDeps = { ...createDefaultDeps(), ...overrides };
 
     let accounts: Array<{ platform?: string; status?: string }> = [];
@@ -611,23 +679,53 @@ export async function loadAccountFeed(
                  * 所以这里**固定要第 1 页**、`limit` 要满上游上限（{@link FEATURED_POOL_LIMIT}），
                  * 再按 `rotateRound` 在本地切窗口（{@link rotateFeaturedPage}）——
                  * 窗口大小是调用方要的 `limit`，与探索页热歌 / 新歌同一套轮转语义。
+                 *
+                 * **日轮换**：有 `dayIndex` 时把窗口起点再加 `dayIndex % 可用窗口数`
+                 * （可用窗口数 = 池子条数 / 窗口大小）。同日同窗口、跨天换一批；
+                 * 手动 `rotateRound` 仍在其上叠加（Folia「换一批」不受影响）。
                  */
                 const txLimit = kind === "featured" ? FEATURED_POOL_LIMIT : limit;
                 const page0 = await deps.getQqPage(kind, txLimit, 1);
                 const normalized = qqPageToAccountFeed(kind, page0);
+                let txRound = rotateRound;
+                if (kind === "featured" && dayIndex !== null) {
+                    const poolItems = Array.isArray(normalized.items) ? normalized.items : [];
+                    const windowSize = limit > 0 ? limit : 1;
+                    const poolPages = Math.max(1, Math.floor(poolItems.length / windowSize));
+                    txRound += nonNegativeMod(dayIndex, poolPages);
+                }
                 contributions.push({
                     platform,
-                    page: kind === "featured" ? rotateFeaturedPage(normalized, rotateRound, limit) : normalized,
+                    page: kind === "featured" ? rotateFeaturedPage(normalized, txRound, limit) : normalized,
                 });
                 continue;
             }
             /**
              * wy / kg 的 `featured` 都认页码（wy 走 `offset`、kg 走歌单广场页码），
              * 所以页码直接透传；其余分类适配器自己忽略它（`loadAccountFeed` 已钉成 1）。
+             *
+             * **日轮换（仅 `featured` 且有 `dayIndex`）**：
+             * - `kg`：歌单广场页码 += `dayIndex % 20`（原来恒第 1 页）→ 每日换一页歌单；
+             * - `wy`：**刻意不动**。它的 `/api/personalized/playlist` 本身就是「每次请求换一批」
+             *   的个性化推荐（用户裁决「网易云保留其天然个性化轮换」），强行固定 offset 反而
+             *   削弱个性化；跨天由带日的缓存键负责，不会命中昨日结果；
+             * - `qishui` / `bodian`：无分页，取回后按天确定性打乱（见下）。
              */
-            const adapterPage =
-                (await deps.getAdapterFeed(platform as Exclude<AccountFeedPlatform, "tx">, kind, limit, page)) ??
+            const adapterPlatform = platform as Exclude<AccountFeedPlatform, "tx">;
+            let pageForPlatform = page;
+            if (kind === "featured" && dayIndex !== null && adapterPlatform === "kg") {
+                pageForPlatform = page + nonNegativeMod(dayIndex, KG_SQUARE_ROTATION_PAGES);
+            }
+            let adapterPage =
+                (await deps.getAdapterFeed(adapterPlatform, kind, limit, pageForPlatform)) ??
                 emptyPage(kind);
+            if (
+                kind === "featured" &&
+                dayIndex !== null &&
+                (adapterPlatform === "qishui" || adapterPlatform === "bodian")
+            ) {
+                adapterPage = shuffleFeaturedPage(adapterPage, dayIndex);
+            }
             contributions.push({ platform, page: adapterPage });
         } catch {
             // 一家平台失败只少一份数据，不能让整页变成错误态
